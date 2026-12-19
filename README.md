@@ -1,18 +1,26 @@
-# Antigravity Mobile 0.8.2
+# Antigravity Mobile 0.8.3
 
 Independent ARM64 Android client for the official Antigravity CLI 1.6.1.
 
 ## ARM64 packages
 
-**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-0.8.2-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-0.8.2-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
+**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-0.8.3-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-0.8.3-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
 
-These 0.8.2 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
+These 0.8.3 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
 
 **Android 10 and newer** require a packaged build for the local agent. Do not update with the Android 9 APKs above. See the ARM64 instructions below to build with an authorized local engine.
 
 Update the same variant you installed previously. For 0.4.0 use Preview alongside the original installation because the signing certificate changed.
 
-## Direct search in 0.8.2
+## Quiet mode
+
+**Setup → Local agent → Quiet mode** is on by default. Startup uses the saved **Connect device tools** switch. You can start with or without the bridge. Notifications are optional in Setup on Android 13 and later.
+
+Agy declines requests that would need an ACP or accessibility approval and explains skipped ACP actions in chat. Further approval attempts during that reply cancel the turn. Turn Quiet mode off to review those requests manually. No permissions are silently granted. The review instructions below apply with Quiet mode off. Android still controls access to contacts, location, overlays, Accessibility, screen capture and other protected features.
+
+With an agent connected, type `battery`, `Wi-Fi`, `network`, `audio`, `display` or `time` in Chat. These direct queries run on the phone without calling the model, even if device tools are disconnected. Wi-Fi omits the network name when unavailable. WhatsApp drafts, YouTube search and explicit screen attachments remain available. Once or Live attaches the initial snapshot when you share it. An additional read that needs ACP approval is declined in Quiet mode.
+
+## Direct search in 0.8.3
 
 Type a command in the bubble or Agent tab with the agent connected. Matching commands run locally by default. They do not need a screen snapshot or an ACP tool approval. The bubble collapses so you can see the target app. Other requests may still go to the model.
 
@@ -29,7 +37,7 @@ For names, grant optional **Setup → Device tools → WhatsApp contact search �
 
 The agent can also request **search_youtube** with a query. It opens results in YouTube or a browser and does not select or play a video. A repeated identical app launch or YouTube search review stops the current turn. Identical screen reads, clicks, text entries and swipes have a limit of three ACP reviews for each action in a turn. Live sharing and UI review rules still apply.
 
-## Shortcuts in 0.8.2
+## Shortcuts in 0.8.3
 
 - **Setup → Phone details** shows local battery temperature, network validation, ringer mode, media volume, power saver, display, RAM and storage. The compact readings refresh when you return to Setup. A plus beside battery means connected to power or full. A question mark beside a network means Android has not verified internet access.
 - **Setup → Open app** searches launcher entries by name or package, including when the agent is offline. This picker keeps the list on the phone.
@@ -85,7 +93,7 @@ For a smoke test, start the bridge and agent and ask for get_device_info. Open G
 
 The PTY relay is bundled for ARM64. It forwards keystrokes, window-size changes, and terminal output to a local xterm.js view. A working Android System WebView is required. The renderer has no web browsing or direct command-launch interface. The terminal uses only tools actually available to this app on Android.
 
-## Build 0.8.2 for ARM64
+## Build 0.8.3 for ARM64
 
 For a personal build with an authorized copy of the official Android ARM64 executable, follow the SDK and signing instructions below and run
 
@@ -97,14 +105,14 @@ Select the packaged APK matching your installed app. Updating in place requires 
 
 ## Android 17 ARM64
 
-For 0.8.2 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
+For 0.8.3 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
 
 ## Run on the phone
 
 1. Use **Agy Preview** (package `com.rkjstudio.antigravitymobile.preview`) for a separate install if you already have 0.4.0. It has separate storage and sign-in. Updating the original package in place requires its original signing key. Uninstalling clears app data.
 2. For the Android 9 download build, in **Setup**, install the official engine (83 MB download, keep 500 MB free) and sign in. Installation checks both the archive and extracted binary against pinned SHA-512 digests. The engine uses the app's private workspace with `agy acp --sandbox`.
 3. Start **Device tools** and wait for **Running**. Location is optional. Android 9 may also require the system location switch for SSID. Enable **Antigravity screen reader** or **Agy Preview screen reader** through **Open settings** only if you want screen sharing.
-4. Tap **Start agent**. Try “Use get_battery”, “Use get_wifi”, and “Use read_screen”. Switch to the desired screen before the approval appears. **Share once** allows one read of the same unlocked window. A changed window, denial or 20-second timeout prevents sharing. Some apps expose little or no accessible text. Password and editable nodes are skipped. Other visible information, including private messages and codes, can still reach the remote AI model. Treat screen content as untrusted.
+4. Tap **Start agent**. With Quiet mode off, try “Call the get_battery and get_wifi tools”, then “Use read_screen”. Switch to the desired screen before the approval appears. **Share once** allows one read of the same unlocked window. A changed window, denial or 20-second timeout prevents sharing. Some apps expose little or no accessible text. Password and editable nodes are skipped. Other visible information, including private messages and codes, can still reach the remote AI model. Treat screen content as untrusted.
 5. Stop the bridge in Setup or via its notification. Each bridge start rotates its credential. Restart the agent after changing bridge state. Only one app can own port 8765 at a time.
 
 The bridge is a user-started sticky foreground service independent of the Activity. It has no boot receiver and holds no continuous wake lock. ColorOS can still stop the process. Back backgrounds an active session. Explicit stop, Activity destruction and process death can end the agent. An interrupted turn is not restored. The bridge cannot execute shell commands.
@@ -127,7 +135,7 @@ The MCP-only draft_event tool takes title, start and end. Both times must includ
 
 The default ACP session launches the bundled ARM64 stdio adapter from the APK native library directory. The helper forwards newline-delimited MCP requests to the Kotlin server at 127.0.0.1:8765. It uses a per-bridge credential in its own process environment. No token is passed in the command line. Keep terminal logs and app-private state private.
 
-When starting the agent with the bridge stopped, choose **Start with tools** or **Agent only**. Setup shows the handshake stage. “17 tools listed” records an authenticated tools/list request. Confirm model access separately with a real get_battery call. If initialization stalls, stop the agent, select **Use HTTP**, then restart the agent to try direct Streamable HTTP. Both transports use the same screen approval flow.
+Enable **Connect device tools** before starting to connect the bridge automatically. Setup shows the handshake stage. “17 tools listed” records an authenticated tools/list request. Confirm model access separately with a real get_battery call. If initialization stalls, stop the agent, select **Use HTTP**, then restart the agent to try direct Streamable HTTP. Both transports use the same screen approval flow.
 
 The agent uses the private bin directory for a bash command-name symlink to Android /system/bin/sh. Only basic shell syntax is supported. The app checks read/write access with a disposable workspace file and runs a fixed shell probe before starting the agent. The agent's sandbox can impose additional restrictions.
 

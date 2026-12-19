@@ -52,7 +52,7 @@ class LocalToolServer(private val token: String, private val read: (String) -> J
             val data = read(tool.first)
             val status = when (data.optString("error")) {
                 "" -> Status.OK
-                "declined", "approval_timeout" -> Status.FORBIDDEN
+                "quiet_mode", "declined", "approval_timeout" -> Status.FORBIDDEN
                 else -> Status.SERVICE_UNAVAILABLE
             }
             response(status, data)
@@ -83,7 +83,7 @@ class LocalToolServer(private val token: String, private val read: (String) -> J
             "initialize" -> JSONObject().put("protocolVersion", params.optString("protocolVersion").takeIf {
                 it in listOf("2025-03-26", "2025-06-18", "2025-11-25")
             } ?: "2025-03-26").put("capabilities", JSONObject().put("tools", JSONObject()))
-                .put("serverInfo", JSONObject().put("name", "android-device").put("version", "0.8.2"))
+                .put("serverInfo", JSONObject().put("name", "android-device").put("version", "0.8.3"))
             "ping" -> JSONObject()
             "tools/list" -> {
                 val list = JSONArray()

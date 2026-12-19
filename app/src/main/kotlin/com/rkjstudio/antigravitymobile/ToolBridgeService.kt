@@ -54,7 +54,8 @@ class ToolBridgeService : Service() {
                 "time" -> device.time()
                 "battery" -> device.battery()
                 "wifi" -> device.wifi()
-                "screen" -> AntigravityAccessibilityService.read()
+                "screen" -> if(PromptSettings.quiet(this))JSONObject().put("error","quiet_mode").put("retry",false)
+                    else AntigravityAccessibilityService.read()
                 else -> error("Unknown device tool")
             }
         }
@@ -71,7 +72,8 @@ class ToolBridgeService : Service() {
                 JSONObject().put("model",android.os.Build.MODEL).put("android",android.os.Build.VERSION.RELEASE)
                     .put("available_ram_bytes",ram.availMem).put("total_ram_bytes",ram.totalMem)
                     .put("free_storage_bytes",filesDir.usableSpace).put("storage_bytes",filesDir.totalSpace)
-            }else AntigravityAccessibilityService.read(name,args)
+            }else if(PromptSettings.quiet(this))JSONObject().put("error","quiet_mode").put("retry",false)
+            else AntigravityAccessibilityService.read(name,args)
         }
         return try {
             local.start(5000, true)

@@ -70,6 +70,9 @@ public final class MainActivity extends Activity {
     private ContactDraft contactDraft;
     private TextView contactsState;
     private Button contactsButton;
+    private View notificationRow;
+    private Switch connectTools;
+    private boolean quietNotice;
     private final ReviewLimit reviewLimit=new ReviewLimit();
     private TextView powerValue,networkValue,spaceValue,badge;
     private final java.util.Map<String,TextView> toolCalls=new java.util.HashMap<>();
@@ -229,11 +232,7 @@ public final class MainActivity extends Activity {
         bridgeToggle=button("Start",true,()->{
             Intent service=new Intent(this,ToolBridgeService.class);
             if(ToolBridgeService.running())stopService(service);
-            else {
-                if(Build.VERSION.SDK_INT>=33 && !granted("android.permission.POST_NOTIFICATIONS"))
-                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},75);
-                startForegroundService(service);
-            }
+            else startForegroundService(service);
             if(acp!=null||starting)status.setText("Restart the agent to refresh device tools.");
             ui.postDelayed(this::refreshTools,300);
         });
@@ -249,13 +248,15 @@ public final class MainActivity extends Activity {
         contactsButton=button("Allow",false,()->requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS},97));
         contactsState=toolRow(box,contactsButton);
         box.addView(label("Optional. Look up saved phone numbers locally for WhatsApp by name. The agent does not receive your contacts.",12,DIM,false));
-        screenState=toolRow(box,button("Open settings",false,()->new AlertDialog.Builder(this)
-            .setTitle("Share screen text with Antigravity?")
-            .setMessage("Enable Antigravity screen reader in Accessibility. Choose Once or Live in the bubble or approve a read request to share the visible app’s text and controls with the AI model. Supported apps also allow one approved click, text entry, scroll or navigation at a time. Private information may be included. Disable the service in Settings at any time.")
-            .setNegativeButton("Cancel",null).setPositiveButton("Open settings",(dialog,which)->
-                startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))).show()));
+        screenState=toolRow(box,button("Open settings",false,()->
+            startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        if(Build.VERSION.SDK_INT>=33&&!granted("android.permission.POST_NOTIFICATIONS")){
+            TextView notifications=toolRow(box,button("Enable",false,()->requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},75)));
+            notifications.setText("Notifications (optional)");
+            notificationRow=(View)notifications.getParent();
+        }
         gap(box,12);
-        box.addView(label("Start the bridge before starting the agent. Live shares one window for one turn, up to 60 seconds. UI actions require review.",12,DIM,false));
+        box.addView(label("Live shares one window for up to 60 seconds. Quiet mode skips UI actions that require approval.",12,DIM,false));
     }
     private boolean granted(String name){
         return checkSelfPermission(name)==android.content.pm.PackageManager.PERMISSION_GRANTED;
@@ -272,6 +273,7 @@ public final class MainActivity extends Activity {
         mcpState.setText((useHttp?"HTTP":"stdio")+" • "+discovery);
         locationState.setText(fine?"Location  •  Granted":"Location for Wi-Fi name");
         locationButton.setVisibility(fine?View.GONE:View.VISIBLE);
+        if(notificationRow!=null)notificationRow.setVisibility(granted("android.permission.POST_NOTIFICATIONS")?View.GONE:View.VISIBLE);
         boolean contacts=granted(android.Manifest.permission.READ_CONTACTS);
         contactsState.setText(contacts?"WhatsApp contacts  •  Ready":"WhatsApp contact search");
         contactsButton.setVisibility(contacts?View.GONE:View.VISIBLE);
@@ -311,13 +313,26 @@ public final class MainActivity extends Activity {
         LinearLayout setup=column();pad(setup,14,6);scroll.addView(setup);dashboard(setup);
 
         LinearLayout h=section(setup,"Local agent");
-        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 0.8.2",12,ACCENT,true));gap(h,8);
+        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 0.8.3",12,ACCENT,true));gap(h,8);
         if(engine==null || !engine.bundled() || !supported()){h.addView(label(engineHelp(),13,DIM,false));gap(h,10);}
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,6);
         go=button("Start agent",true,this::startAgent);
         kill=button("Stop session",false,()->stop("Stopped by you."));
         login=button("Sign in",false,()->launch(true,false));
         LinearLayout launchRow=row();equal(launchRow,login,go,kill);h.addView(launchRow);
+        SharedPreferences prefs=getSharedPreferences("agent_ui",MODE_PRIVATE);
+        connectTools=new Switch(this);connectTools.setText("Connect device tools");connectTools.setTextColor(INK);
+        connectTools.setMinHeight(d(48));connectTools.setChecked(prefs.getBoolean("tools",true));
+        connectTools.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("tools",on).apply());
+        h.addView(connectTools);
+        Switch quiet=new Switch(this);quiet.setText("Quiet mode");quiet.setTextColor(INK);
+        quiet.setMinHeight(d(48));quiet.setChecked(PromptSettings.quiet(this));
+        quiet.setOnCheckedChangeListener((v,on)->{
+            PromptSettings.setQuiet(this,on);
+            if(on&&permissionDialog!=null)permissionDialog.dismiss();
+        });
+        h.addView(quiet);
+        h.addView(label("Skip requests that need approval. Direct commands and shared snapshots remain available. Turn off to review requests.",12,DIM,false));
         createTools(setup);createExtras(setup);
         chat=column();pad(chat,12,6);chatScroll=new ScrollView(this);chatScroll.setFillViewport(true);
         chatRows=column();chatScroll.addView(chatRows);chat.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -411,13 +426,9 @@ public final class MainActivity extends Activity {
         if(bubble!=null){bubble.close();return;}
         if(acp==null){Toast.makeText(this,"Start the agent first",Toast.LENGTH_SHORT).show();return;}
         if(!android.provider.Settings.canDrawOverlays(this)){
-            new AlertDialog.Builder(this).setTitle("Show Agy over other apps?")
-                .setMessage("Allow display over other apps to use the draggable chat bubble. It shares your running agent session. Close the bubble or stop the agent to remove it.")
-                .setNegativeButton("Cancel",null).setPositiveButton("Open settings",(d,w)->{
-                    overlayRequested=true;
-                    try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));}
-                    catch(ActivityNotFoundException e){overlayRequested=false;status.setText("Enable display over other apps in Android Settings.");}
-                }).show();
+            overlayRequested=true;
+            try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));}
+            catch(ActivityNotFoundException e){overlayRequested=false;status.setText("Enable display over other apps in Android Settings.");}
             return;
         }
         bubble=new FloatingChat(this,new FloatingChat.Host(){
@@ -749,7 +760,7 @@ public final class MainActivity extends Activity {
         kill.setVisibility(live?View.VISIBLE:View.GONE);
         go.setVisibility(live?View.GONE:View.VISIBLE);
         login.setVisibility(live?View.GONE:View.VISIBLE);
-        kill.setEnabled(live);
+        kill.setEnabled(live);connectTools.setEnabled(!live);
         boolean ttyReady=!installing&&engine!=null&&!"login".equals(mode);
         manual.setEnabled(ttyReady);
         cli.setEnabled(ttyReady&&supported()&&ready);
@@ -797,19 +808,21 @@ public final class MainActivity extends Activity {
     private void hideNotice(){if(hasTerminal()||starting||child!=null)return;RuntimeNotice.clear(this);stopService(new Intent(this,RuntimeNotice.class));}
 
     private void startAgent(){
+        if(!connectTools.isChecked()){launch(false,false);return;}
         if(ToolBridgeService.running()){launch(false,true);return;}
-        new AlertDialog.Builder(this).setTitle("Connect Android tools?")
-            .setMessage("Start the local bridge for battery and Wi-Fi tools. Screen text requires Accessibility and a one-time or live share.")
-            .setNegativeButton("Agent only",(d,w)->launch(false,false))
-            .setPositiveButton("Start with tools",(d,w)->{
-                bridgeToggle.performClick();
-                waitForBridge(generation,50);
-            }).show();
+        try{
+            startForegroundService(new Intent(this,ToolBridgeService.class));
+            status.setText("Connecting device tools…");
+            starting=true;updateButtons();
+            waitForBridge(generation,50);
+        }catch(RuntimeException e){
+            starting=false;updateButtons();status.setText("Device tools unavailable. Turn off Connect device tools to start without them.");
+        }
     }
     private void waitForBridge(int ticket,int remaining){
         if(destroyed||ticket!=generation)return;
-        if(ToolBridgeService.running()){launch(false,true);return;}
-        if(remaining==0){status.setText("Bridge unavailable. Check port 8765 and retry.");return;}
+        if(ToolBridgeService.running()){starting=false;launch(false,true);updateButtons();return;}
+        if(remaining==0){starting=false;updateButtons();status.setText("Bridge unavailable. Check port 8765 and retry.");return;}
         ui.postDelayed(()->waitForBridge(ticket,remaining-1),100);
     }
     private void launch(boolean signIn,boolean withTools){
@@ -983,6 +996,18 @@ public final class MainActivity extends Activity {
         AcpClient a=acp;if(a==null||busy)return;
         QuickCommand command=text.equals(shown)?QuickCommand.parse(text):null;
         if(command!=null){
+            if("status".equals(command.getKind())){
+                add("YOU",shown);
+                int ticket=generation;
+                work.execute(()->{
+                    String message;
+                    try{message=new DeviceInfoProvider(getApplicationContext()).localStatus(command.getQuery());}
+                    catch(RuntimeException e){message="Phone status unavailable.";}
+                    final String response=message;
+                    ui.post(()->{if(!destroyed&&generation==ticket)add("AGENT",response);});
+                });
+                return;
+            }
             if(bubble!=null)bubble.collapse();
             add("YOU",shown);
             if("youtube".equals(command.getKind())){
@@ -1007,7 +1032,7 @@ public final class MainActivity extends Activity {
                 }
             }catch(RuntimeException ignored){}
         }
-        reviewLimit.reset();toolCalls.clear();lastAgent=null;add("YOU",shown);busy=true;updateButtons();
+        quietNotice=false;reviewLimit.reset();toolCalls.clear();lastAgent=null;add("YOU",shown);busy=true;updateButtons();
         int j=generation;
         writes.execute(()->a.prompt(text).whenComplete((ok,e)->ui.post(()->{
             if(destroyed||generation!=j)return;
@@ -1068,6 +1093,19 @@ public final class MainActivity extends Activity {
         Review item=reviewQueue.removeFirst();activeReview=item;
         JSONObject tool=item.details.optJSONObject("toolCall");
         JSONArray options=item.details.optJSONArray("options");
+        if(PromptSettings.quiet(this)){
+            answer(item,PromptSettings.decline(options));
+            activeReview=null;
+            if(!quietNotice){
+                quietNotice=true;
+                add("AGENT","Quiet mode skipped a request that needs approval. Direct commands and Share once still work.");
+            }else if(!reviewLimit.notified){
+                reviewLimit.notified=true;
+                cancelTurn();
+            }
+            ui.post(this::review);
+            return;
+        }
         String yes=null,no=null;
         if(options!=null)for(int i=0;i<options.length();i++){
             JSONObject o=options.optJSONObject(i);if(o==null)continue;

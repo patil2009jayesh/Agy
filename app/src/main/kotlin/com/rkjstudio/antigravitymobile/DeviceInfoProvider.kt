@@ -13,6 +13,25 @@ import org.json.JSONObject
 import java.net.Inet4Address
 
 class DeviceInfoProvider(private val app: Context) {
+    fun localStatus(name:String):String = when(name){
+        "battery" -> battery().let { b ->
+            val temp=if(b.isNull("temperature_c"))"" else " · "+b.optString("temperature_c")+" °C"
+            b.optString("percent")+"% · "+b.optString("status").replace('_',' ')+temp+" · "+b.optString("plugged")
+        }
+        "wifi" -> wifi().let { w ->
+            if(!w.optBoolean("enabled"))"Wi-Fi off" else if(!w.optBoolean("connected"))"Wi-Fi disconnected"
+            else listOfNotNull(w.optString("ssid").takeUnless { it=="permission_required" || it=="null" || it.isBlank() }?:"Wi-Fi connected",
+                if(w.isNull("rssi"))null else w.optString("rssi")+" dBm",
+                if(w.isNull("link_speed_mbps"))null else w.optString("link_speed_mbps")+" Mbps",
+                if(w.isNull("ip_address"))null else w.optString("ip_address")).joinToString(" · ")
+        }
+        "network" -> network().let { it.optString("transport")+" · "+if(it.optBoolean("validated"))"Internet verified" else "Internet unverified" }
+        "audio" -> audio().let { "Media "+it.optString("media_volume")+"/"+it.optString("media_max")+" · Ringer "+it.optString("ringer") }
+        "display" -> display().let { it.optString("app_width_px")+" × "+it.optString("app_height_px")+" · "+it.optString("density_dpi")+" dpi" }
+        "time" -> java.time.ZonedDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM yyyy · HH:mm z"))
+        else -> "Unknown phone status"
+    }
+
     fun network(): JSONObject {
         val cm = checkNotNull(app.getSystemService(ConnectivityManager::class.java))
         val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }

@@ -24,6 +24,18 @@ public final class TestQuickCommand {
             throw new AssertionError();
         if(!DeviceActions.INSTANCE.isSearch("com.whatsapp","Ask Meta AI or Search")||
             DeviceActions.INSTANCE.isSearch("com.whatsapp","Payments on WhatsApp"))throw new AssertionError();
+        check("get_wifi","status","wifi","");
+        check("Check my battery status","status","battery","");
+        check("Wi-Fi batao","status","wifi","");
+        if(QuickCommand.parse("get_wifi and send the results")!=null)throw new AssertionError();
+        var choices=new org.json.JSONArray();
+        choices.put(new JSONObject().put("kind","allow_once").put("optionId","yes"));
+        if(PromptSettings.decline(choices)!=null)throw new AssertionError("No reject option");
+        choices.put(new JSONObject().put("kind","reject_once").put("optionId","no"));
+        if(!"no".equals(PromptSettings.decline(choices)))throw new AssertionError("Wrong quiet response");
+        choices.put(new JSONObject().put("kind","allow_always").put("optionId","no"));
+        if(PromptSettings.decline(choices)!=null)throw new AssertionError("Ambiguous option");
+        System.out.println("PASS: direct status commands, quiet rejection and ambiguous ACP options");
         ReviewLimit guard=new ReviewLimit();
         var raw=new JSONObject().put("package_name","com.google.android.youtube").put("toolSummary","Open YouTube");
         var request=new JSONObject().put("title","Run mcp_android_device_open_app").put("rawInput",raw);

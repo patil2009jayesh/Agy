@@ -25,9 +25,13 @@ data class QuickCommand(val kind:String,val query:String,val body:String="") {
             Regex("""(?i)^$OPEN$WA +$LINK(?:send +)?(?:msg|message|text) +(?:to +)?([^ ]+) +(.+)$"""),
             Regex("""(?i)^wa +([^ ]+) +(.+)$""")
         )
+        private val statusCommand=Regex("""(?i)^(?:(?:use|check|show|tell me) +)?(?:my +)?(?:get_)?(battery|wi-?fi|network|audio|display|time)(?: +(?:status|level|info|bata|batao|check kar))?[?.!]?$""")
         @JvmStatic fun parse(input:String):QuickCommand? {
             val text=input.trim()
             if(text.length !in 4..2200 || text.any{it.isISOControl()})return null
+            statusCommand.matchEntire(text)?.let {
+                return QuickCommand("status",it.groupValues[1].lowercase().replace("-",""))
+            }
             for(pattern in video){
                 val query=pattern.matchEntire(text)?.groupValues?.get(1)?.trim()?:continue
                 if(query.length !in 1..250 || query.lowercase() in setOf("kholo","open karo","open kar","khol","khol de","search"))return null

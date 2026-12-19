@@ -4,9 +4,11 @@ Independent ARM64 Android client for the official Antigravity CLI 1.6.1.
 
 ## ARM64 packages
 
-This is a source-only update. The builds directory contains earlier versions. See the ARM64 build instructions below to build 0.8.0 with an authorized local engine.
+**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-0.8.0-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-0.8.0-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
 
-Use the 0.8.0 Preview APK for an existing Agy Preview installation and the standard APK for Antigravity Mobile. Both include the ARM64 engine when built with AGY_ARM64_FILE.
+These 0.8.0 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
+
+**Android 10 and newer** require a packaged build for the local agent. Do not update with the Android 9 APKs above. See the ARM64 instructions below to build with an authorized local engine.
 
 Update the same variant you installed previously. For 0.4.0 use Preview alongside the original installation because the signing certificate changed.
 

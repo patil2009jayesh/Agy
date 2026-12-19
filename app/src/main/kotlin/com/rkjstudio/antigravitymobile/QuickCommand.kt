@@ -25,10 +25,18 @@ data class QuickCommand(val kind:String,val query:String,val body:String="") {
             Regex("""(?i)^$OPEN$WA +$LINK(?:send +)?(?:msg|message|text) +(?:to +)?([^ ]+) +(.+)$"""),
             Regex("""(?i)^wa +([^ ]+) +(.+)$""")
         )
+        private val bodyFirst=Regex("""(?i)^(?:send +)?(?:msg|message|text) +(.+) +to +(.+?) +(?:on|via|using) +$WA[.!]?$""")
+        private val latest=Regex("""(?i)^(?:(?:go to (?:his|her|their|this|that|the) channel and |(?:yt|youtube) +)?(?:show |list |get )?(?:me )?(?:all )?(?:the )?(?:latest|recent) (?:videos|uploads))(?: +(?:from |of |by |on |for )?(@[a-z0-9_.-]{1,50}|UC[a-z0-9_-]{22}))?[?]?$""")
         private val statusCommand=Regex("""(?i)^(?:(?:use|check|show|tell me) +)?(?:my +)?(?:get_)?(battery|wi-?fi|network|audio|display|time)(?: +(?:status|level|info|bata|batao|check kar))?[?.!]?$""")
         @JvmStatic fun parse(input:String):QuickCommand? {
             val text=input.trim()
             if(text.length !in 4..2200 || text.any{it.isISOControl()})return null
+            bodyFirst.matchEntire(text)?.let {
+                val body=it.groupValues[1].trim()
+                val name=it.groupValues[2].trim()
+                if(name.length in 1..80 && body.length in 1..2000)return QuickCommand("whatsapp",name,body)
+            }
+            latest.matchEntire(text)?.let { return QuickCommand("uploads",it.groupValues[1]) }
             statusCommand.matchEntire(text)?.let {
                 return QuickCommand("status",it.groupValues[1].lowercase().replace("-",""))
             }

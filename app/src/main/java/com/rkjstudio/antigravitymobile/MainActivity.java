@@ -72,7 +72,10 @@ public final class MainActivity extends Activity {
     private Button contactsButton;
     private View notificationRow;
     private Switch connectTools;
-    private boolean quietNotice;
+    private Button reviewButton;
+    private String lastChannel="";
+    private int lookupId;
+    private Runnable showPending;
     private final ReviewLimit reviewLimit=new ReviewLimit();
     private TextView powerValue,networkValue,spaceValue,badge;
     private final java.util.Map<String,TextView> toolCalls=new java.util.HashMap<>();
@@ -103,6 +106,8 @@ public final class MainActivity extends Activity {
         catch(IOException ignored){}
         phone=new PhonePanel(this,work);contactDraft=new ContactDraft(this,work);
         createUi();
+        if(state==null&&!getSharedPreferences("agent_ui",MODE_PRIVATE).getBoolean("setup84",false))
+            ui.post(()->{if(!destroyed&&!isFinishing())accessSetup();});
         if(engine==null)status.setText("Could not prepare app storage.");
         updateButtons();
     }
@@ -226,6 +231,41 @@ public final class MainActivity extends Activity {
         line.addView(text,new LinearLayout.LayoutParams(0,-2,1));line.addView(action);
         gap(box,8);box.addView(line);return text;
     }
+    private Runnable refreshAccess;
+    private void accessSetup(){
+        LinearLayout box=column();pad(box,20,10);
+        box.addView(label("Android keeps these grants until revoked or reset. Choose only what you use. Agent requests that need review wait in chat.",14,INK,false));
+        ScrollView sheet=new ScrollView(this);sheet.addView(box);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Set up access").setView(sheet)
+            .setPositiveButton("Done",null).create();
+        String[] names={"WhatsApp contact search","Floating bubble","Share screen text","Wi-Fi network name"};
+        Button[] options=new Button[names.length];
+        for(int i=0;i<names.length;i++){
+            int index=i;
+            Button option=button(names[i],false,()->{
+                if(index==0)contactsButton.performClick();
+                else if(index==3)locationButton.performClick();
+                else try{
+                    startActivity(index==1?new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())):
+                        new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                }catch(ActivityNotFoundException e){status.setText("Open Android Settings to enable access.");}
+            });
+            options[i]=option;gap(box,6);box.addView(option);
+        }
+        refreshAccess=()->{
+            boolean[] enabled={granted(android.Manifest.permission.READ_CONTACTS),android.provider.Settings.canDrawOverlays(this),
+                AntigravityAccessibilityService.enabled(),granted(android.Manifest.permission.ACCESS_FINE_LOCATION)};
+            for(int i=0;i<options.length;i++){
+                options[i].setEnabled(!enabled[i]);options[i].setText(names[i]+(enabled[i]?"  ✓":""));
+            }
+        };
+        refreshAccess.run();
+        dialog.setOnDismissListener(dlg->{
+            refreshAccess=null;
+            getSharedPreferences("agent_ui",MODE_PRIVATE).edit().putBoolean("setup84",true).apply();
+        });
+        dialog.show();
+    }
     private void createTools(LinearLayout parent){
         LinearLayout box=section(parent,"Device tools");
         box.addView(label("127.0.0.1:8765   •   This phone only",12,ACCENT,true));
@@ -256,12 +296,13 @@ public final class MainActivity extends Activity {
             notificationRow=(View)notifications.getParent();
         }
         gap(box,12);
-        box.addView(label("Live shares one window for up to 60 seconds. Quiet mode skips UI actions that require approval.",12,DIM,false));
+        box.addView(label("Live shares one window for up to 60 seconds. Screen reads outside Live and UI actions need a separate review.",12,DIM,false));
     }
     private boolean granted(String name){
         return checkSelfPermission(name)==android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
     private void refreshTools(){
+        if(refreshAccess!=null)refreshAccess.run();
         boolean running=ToolBridgeService.running(),fine=granted(android.Manifest.permission.ACCESS_FINE_LOCATION);
         bridgeState.setText(running?"Bridge  •  Running":"Bridge  •  Stopped");
         bridgeState.setTextColor(running?ACCENT:INK);
@@ -313,7 +354,7 @@ public final class MainActivity extends Activity {
         LinearLayout setup=column();pad(setup,14,6);scroll.addView(setup);dashboard(setup);
 
         LinearLayout h=section(setup,"Local agent");
-        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 0.8.3",12,ACCENT,true));gap(h,8);
+        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 0.8.4",12,ACCENT,true));gap(h,8);
         if(engine==null || !engine.bundled() || !supported()){h.addView(label(engineHelp(),13,DIM,false));gap(h,10);}
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,6);
         go=button("Start agent",true,this::startAgent);
@@ -325,18 +366,18 @@ public final class MainActivity extends Activity {
         connectTools.setMinHeight(d(48));connectTools.setChecked(prefs.getBoolean("tools",true));
         connectTools.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("tools",on).apply());
         h.addView(connectTools);
-        Switch quiet=new Switch(this);quiet.setText("Quiet mode");quiet.setTextColor(INK);
-        quiet.setMinHeight(d(48));quiet.setChecked(PromptSettings.quiet(this));
-        quiet.setOnCheckedChangeListener((v,on)->{
-            PromptSettings.setQuiet(this,on);
-            if(on&&permissionDialog!=null)permissionDialog.dismiss();
-        });
-        h.addView(quiet);
-        h.addView(label("Skip requests that need approval. Direct commands and shared snapshots remain available. Turn off to review requests.",12,DIM,false));
+        Switch inline=new Switch(this);inline.setText("Review in chat");inline.setTextColor(INK);
+        inline.setMinHeight(d(48));inline.setChecked(PromptSettings.inlineReview(this));
+        inline.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("inline_review",on).apply());
+        h.addView(inline);
+        h.addView(label("Pending agent requests wait for Review. Turn off for popups. Existing Android grants are reused.",12,DIM,false));
+        gap(h,8);h.addView(button("Set up access",false,this::accessSetup));
         createTools(setup);createExtras(setup);
         chat=column();pad(chat,12,6);chatScroll=new ScrollView(this);chatScroll.setFillViewport(true);
         chatRows=column();chatScroll.addView(chatRows);chat.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));
         add("AGY","Start the agent from Setup. Tap + for phone tools, files and message drafts.");
+        reviewButton=button("Review pending request",false,this::openPending);
+        reviewButton.setVisibility(View.GONE);chat.addView(reviewButton);
         gap(chat,7);
         LinearLayout composer=column();pad(composer,6,5);composer.setBackground(fill(CARD,STROKE,21));
         ask=field("Message Agy",false);ask.setTextSize(16);ask.setMaxLines(4);ask.setBackground(null);pad(ask,10,9);
@@ -439,6 +480,7 @@ public final class MainActivity extends Activity {
                 submitPrompt(prompt,GitHubAccess.redact(text)+(attachment.isEmpty()?"":" • Screen shared"));return true;
             }
             public void cancel(){cancelTurn();}
+            public void reviewRequest(){openPending();}
             public void dismissed(){bubble=null;voiceOwner=null;bubbleToggle.setText("Show bubble");}
             public void expand(){
                 choose("Agent");
@@ -459,7 +501,7 @@ public final class MainActivity extends Activity {
             }
         });
         bubbleToggle.setText("Dismiss bubble");
-        bubble.state(busy,permissionDialog!=null);bubble.collapse();
+        bubble.state(busy,activeReview!=null);bubble.collapse();
     }
 
     private void createExtras(LinearLayout setup){
@@ -773,7 +815,7 @@ public final class MainActivity extends Activity {
         }
         stopTerminal.setEnabled(!showLogs&&selectedSlot.live);
         bubbleToggle.setEnabled(acp!=null);
-        if(bubble!=null)bubble.state(busy,permissionDialog!=null);
+        if(bubble!=null)bubble.state(busy,activeReview!=null);
         model.setEnabled(acp!=null&&!busy);
         send.setEnabled(acp!=null&&!busy);
         send.setVisibility(busy?View.GONE:View.VISIBLE);
@@ -996,6 +1038,25 @@ public final class MainActivity extends Activity {
         AcpClient a=acp;if(a==null||busy)return;
         QuickCommand command=text.equals(shown)?QuickCommand.parse(text):null;
         if(command!=null){
+            if("uploads".equals(command.getKind())){
+                add("YOU",shown);
+                if(!command.getQuery().isEmpty())lastChannel=command.getQuery();
+                final String handle=lastChannel;
+                if(handle.isEmpty()){
+                    add("AGENT","Which channel? Type latest videos @handle. Chat does not read the app behind the bubble.");
+                    return;
+                }
+                int token=++lookupId;
+                add("SYSTEM","Checking the public YouTube feed for "+handle);
+                work.execute(()->{
+                    String message;
+                    try{message=ChannelFeed.latest(handle);}
+                    catch(Exception unavailable){message="Could not read the public feed for "+handle+". Check the @handle or try the channel ID."; }
+                    String response=message;
+                    ui.post(()->{if(!destroyed&&token==lookupId)add("AGENT",response);});
+                });
+                return;
+            }
             if("status".equals(command.getKind())){
                 add("YOU",shown);
                 int ticket=generation;
@@ -1011,10 +1072,12 @@ public final class MainActivity extends Activity {
             if(bubble!=null)bubble.collapse();
             add("YOU",shown);
             if("youtube".equals(command.getKind())){
+                lastChannel=command.getQuery().matches("@[a-zA-Z0-9_.-]{1,50}")?command.getQuery():"";
+                lookupId++;
                 JSONObject result=AppIntents.youtube(this,command.getQuery());
                 add("AGENT",result.optBoolean("launch_requested")?"Requested YouTube results for "+command.getQuery():"Could not open YouTube results.");
             }else if(!granted(android.Manifest.permission.READ_CONTACTS)&&!command.getQuery().matches("[+][0-9]{7,15}")){
-                String info="Enable WhatsApp contact search once in Setup → Device tools, or use an international number.";
+                String info="Enable WhatsApp contact search once in Setup → Set up access, or use an international number.";
                 add("AGENT",info);Toast.makeText(this,info,Toast.LENGTH_LONG).show();
             }else{
                 add("AGENT","Looking up the chat locally. Review any draft in WhatsApp before sending.");
@@ -1032,18 +1095,18 @@ public final class MainActivity extends Activity {
                 }
             }catch(RuntimeException ignored){}
         }
-        quietNotice=false;reviewLimit.reset();toolCalls.clear();lastAgent=null;add("YOU",shown);busy=true;updateButtons();
+        reviewLimit.reset();toolCalls.clear();lastAgent=null;add("YOU",shown);busy=true;updateButtons();
         int j=generation;
         writes.execute(()->a.prompt(text).whenComplete((ok,e)->ui.post(()->{
             if(destroyed||generation!=j)return;
-            busy=false;lastAgent=null;updateButtons();
+            clearReviews();busy=false;lastAgent=null;updateButtons();
             if(e!=null)add("AGENT",error(e,"Prompt failed."));
             else if(!"end_turn".equals(ok.optString("stopReason")))add("AGENT",ok.optString("stopReason","Finished"));
         })));
     }
     private void cancelTurn(){
         AcpClient a=acp;if(a==null||!busy)return;
-        AntigravityAccessibilityService.stopSharing();
+        clearReviews();AntigravityAccessibilityService.stopSharing();
         writes.execute(()->{try{a.cancel();}catch(IOException ignored){}});
     }
     private void updateChat(JSONObject u){
@@ -1088,29 +1151,29 @@ public final class MainActivity extends Activity {
         if(item.answered)return;item.answered=true;
         writes.execute(()->item.result.resolve(choice));
     }
+    private void clearReviews(){
+        showPending=null;reviewButton.setVisibility(View.GONE);
+        if(activeReview!=null)answer(activeReview,null);
+        activeReview=null;
+        for(Review item:reviewQueue)answer(item,null);
+        reviewQueue.clear();
+        if(permissionDialog!=null)permissionDialog.dismiss();
+        if(bubble!=null)bubble.state(busy,false);
+    }
+    private void openPending(){
+        Runnable show=showPending;
+        if(show==null)return;
+        showPending=null;reviewButton.setVisibility(View.GONE);show.run();
+    }
     private void review(){
-        if(permissionDialog!=null||reviewQueue.isEmpty()||destroyed)return;
+        if(activeReview!=null||permissionDialog!=null||reviewQueue.isEmpty()||destroyed)return;
         Review item=reviewQueue.removeFirst();activeReview=item;
         JSONObject tool=item.details.optJSONObject("toolCall");
         JSONArray options=item.details.optJSONArray("options");
-        if(PromptSettings.quiet(this)){
-            answer(item,PromptSettings.decline(options));
-            activeReview=null;
-            if(!quietNotice){
-                quietNotice=true;
-                add("AGENT","Quiet mode skipped a request that needs approval. Direct commands and Share once still work.");
-            }else if(!reviewLimit.notified){
-                reviewLimit.notified=true;
-                cancelTurn();
-            }
-            ui.post(this::review);
-            return;
-        }
-        String yes=null,no=null;
+        String yes=null,no=PromptSettings.decline(options);
         if(options!=null)for(int i=0;i<options.length();i++){
             JSONObject o=options.optJSONObject(i);if(o==null)continue;
             if("allow_once".equals(o.optString("kind")))yes=o.optString("optionId");
-            if("reject_once".equals(o.optString("kind")))no=o.optString("optionId");
         }
         final String allow=yes,deny=no;
         if(reviewLimit.repeated(tool)){
@@ -1127,26 +1190,32 @@ public final class MainActivity extends Activity {
         String raw=tool==null?"":tool.optString("rawInput","");
         // If there is nothing inspectable, don't allow the action from this client.
         boolean safePreview=!raw.isEmpty()&&raw.length()<=3000&&!"null".equals(raw);
-        AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Review the agent’s request")
-            .setMessage((tool==null?"Tool action":plain(tool.optString("title","Tool action"),200))+"\n\n"+
-                        (safePreview?plain(raw,3000):"The engine did not provide a complete preview."))
-            .setNegativeButton("Deny",(dlg,v)->answer(item,deny));
-        if(safePreview&&allow!=null&&!allow.isEmpty())b.setPositiveButton("Allow once",(dlg,v)->answer(item,allow));
-        permissionDialog=b.create();
-        permissionDialog.setOnDismissListener(d->{answer(item,null);activeReview=null;permissionDialog=null;if(bubble!=null)bubble.state(busy,false);ui.post(this::review);});
-        if(bubble!=null && !hasWindowFocus() && android.provider.Settings.canDrawOverlays(this)){
-            bubble.collapse();
-            permissionDialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
-            try{
-                permissionDialog.show();
-                Button allowButton=permissionDialog.getButton(AlertDialog.BUTTON_POSITIVE);
-                if(allowButton!=null)allowButton.setFilterTouchesWhenObscured(true);
-                return;
-            }catch(WindowManager.BadTokenException | SecurityException denied){
-                permissionDialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION);
+        showPending=()->{
+            if(destroyed||activeReview!=item||item.answered)return;
+            AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Review the agent’s request")
+                .setMessage((tool==null?"Tool action":plain(tool.optString("title","Tool action"),200))+"\n\n"+
+                            (safePreview?plain(raw,3000):"The engine did not provide a complete preview."))
+                .setNegativeButton("Deny",(dlg,v)->answer(item,deny));
+            if(safePreview&&allow!=null&&!allow.isEmpty())b.setPositiveButton("Allow once",(dlg,v)->answer(item,allow));
+            permissionDialog=b.create();
+            permissionDialog.setOnDismissListener(d->{answer(item,null);activeReview=null;permissionDialog=null;if(bubble!=null)bubble.state(busy,false);ui.post(this::review);});
+            if(bubble!=null && !hasWindowFocus() && android.provider.Settings.canDrawOverlays(this)){
+                bubble.collapse();
+                permissionDialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+                try{
+                    permissionDialog.show();
+                    Button allowButton=permissionDialog.getButton(AlertDialog.BUTTON_POSITIVE);
+                    if(allowButton!=null)allowButton.setFilterTouchesWhenObscured(true);
+                    return;
+                }catch(WindowManager.BadTokenException | SecurityException denied){
+                    permissionDialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION);
+                }
             }
-        }
-        permissionDialog.show();
+            permissionDialog.show();
+            if(bubble!=null)bubble.state(busy,true);
+        };
+        if(!PromptSettings.inlineReview(this)){openPending();return;}
+        reviewButton.setVisibility(View.VISIBLE);
         if(bubble!=null)bubble.state(busy,true);
     }
 
@@ -1156,10 +1225,7 @@ public final class MainActivity extends Activity {
         if(bubble!=null)bubble.close();
 
         ++generation;starting=false;busy=false;mode="";browserUrl=null;
-        if(activeReview!=null)answer(activeReview,null);
-        for(Review r:reviewQueue)answer(r,null);
-        reviewQueue.clear();
-        if(permissionDialog!=null)permissionDialog.dismiss();
+        lastChannel="";lookupId++;clearReviews();
         Process p=child;child=null;AcpClient a=acp;acp=null;
         work.execute(()->{if(p!=null)p.destroy();if(a!=null)a.close();});
         hideNotice();status.setText(message);updateButtons();

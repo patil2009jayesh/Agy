@@ -23,6 +23,7 @@ final class FloatingChat {
         boolean submit(String text,String attachment);
         void voice();
         void expand();
+        void reviewRequest();
         void dismissed();
         void cancel();
     }
@@ -35,7 +36,8 @@ final class FloatingChat {
     private static final int MINT=0xff85f1d1, INK=0xff101927, MUTED=0xffacbbd1, GOLD=0xffffcf87;
     private static final int CHAT=0, ONCE=1, LIVE=2;
     private int mode=CHAT;
-    private final Button icon,send,liveBar;
+    private final Button icon,send,liveBar,liveReview;
+    private final LinearLayout liveRow;
     private final Button[] modes=new Button[3];
     private final TextView hint,status;
     private boolean live,unread;
@@ -101,6 +103,11 @@ final class FloatingChat {
         liveBar.setTextColor(INK);liveBar.setTextSize(14);
         liveBar.setBackground(gradient(0xffffe1a1,0xffffaf89,25,0xffffebc2));
         liveBar.setElevation(dp(6));
+        liveRow=new LinearLayout(app);
+        liveReview=key("Review",host::reviewRequest);
+        liveReview.setVisibility(View.GONE);
+        liveRow.addView(liveBar,new LinearLayout.LayoutParams(0,-1,1));
+        liveRow.addView(liveReview,dp(76),-1);
         icon.setOnLongClickListener(v->{shortcuts();return true;});
         x=width()-dp(66);y=dp(138);
         icon.setOnTouchListener(new View.OnTouchListener(){
@@ -184,7 +191,7 @@ final class FloatingChat {
         state(waiting,review);
     }
     private void submit(){
-        if(review){collapse();host.expand();return;}
+        if(review){collapse();host.reviewRequest();return;}
         if(waiting){host.cancel();return;}
         if(sharing)return;
         String text=draft.getText().toString().trim();
@@ -199,7 +206,7 @@ final class FloatingChat {
         }
         sharing=true;
         if(repeat){
-            live=true;liveBar.setText("Preparing  ·  Stop");show(liveBar,dp(168),dp(48));
+            live=true;liveBar.setText("Preparing  ·  Stop");show(liveRow,dp(168),dp(48));
         }else collapse();
         String question=text.isEmpty()?"Describe what is visible.":text;
         if(!closed)handler.postDelayed(()->share(question,0,repeat),350);
@@ -208,7 +215,7 @@ final class FloatingChat {
         @Override public void run(){
             if(!live||closed)return;
             int left=AntigravityAccessibilityService.secondsLeft();
-            if(left==0||!waiting||attached!=liveBar){endLive();return;}
+            if(left==0||!waiting||attached!=liveRow){endLive();return;}
             liveBar.setText("Live  "+left+"s   ·   Stop");
             handler.postDelayed(this,500);
         }
@@ -222,7 +229,7 @@ final class FloatingChat {
     }
     private void share(String question,int attempt,boolean repeat){
         if(closed||!sharing)return;
-        if(attached!=(repeat?liveBar:icon)||waiting||review){sharing=false;endLive();return;}
+        if(attached!=(repeat?liveRow:icon)||waiting||review){sharing=false;endLive();return;}
         String reason="screen unavailable";
         try{
             org.json.JSONObject data=AntigravityAccessibilityService.bubbleText(repeat?liveBar:null);
@@ -264,7 +271,7 @@ final class FloatingChat {
         if(!Settings.canDrawOverlays(app)){close();return;}
         remove();
         params.flags=WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
-        if(v==liveBar){
+        if(v==liveRow){
             params.flags|=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
             params.x=Math.max(0,Math.min(x,width()-w-dp(6)));params.y=Math.max(dp(8),Math.min(y,height()-dp(110)));
         }else if(v==icon){params.flags|=WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;position();}
@@ -315,6 +322,12 @@ final class FloatingChat {
         boolean finished=waiting&&!busy;
         waiting=busy;review=permission;
         if(finished&&live){endLive();return;}
+        liveReview.setVisibility(permission?View.VISIBLE:View.GONE);
+        if(live&&attached==liveRow){
+            params.width=dp(permission?244:168);
+            params.x=Math.max(0,Math.min(x,width()-params.width-dp(6)));
+            try{wm.updateViewLayout(liveRow,params);}catch(RuntimeException e){endLive();return;}
+        }
         status.setText(review?"Review request":waiting?"Thinking…":"Connected");
         status.setTextColor(review?GOLD:MINT);
         int top=review?GOLD:waiting?0xffc6bdff:unread?0xffabdcff:MINT;

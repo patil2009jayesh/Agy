@@ -9,7 +9,7 @@ go build -trimpath -o .build/tests/pty tools/pty/main.go
 python3 test/test_pty.py
 go build -trimpath -o .build/tests/device-mcp tools/device_mcp.go
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "$CP" -d .build/tests test/*.java
-for name in TestShell TestQuickCommand TestAcpTools TestGitHubAccess TestGitHubWorkspace TestToolBridge; do
+for name in TestShell TestChannelFeed TestQuickCommand TestAcpTools TestGitHubAccess TestGitHubWorkspace TestToolBridge; do
     java -cp "$CP" "com.rkjstudio.antigravitymobile.$name"
 done
 if [[ $# -ge 1 ]]; then

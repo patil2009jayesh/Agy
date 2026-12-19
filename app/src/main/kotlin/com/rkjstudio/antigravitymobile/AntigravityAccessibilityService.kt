@@ -26,7 +26,6 @@ class AntigravityAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile private var active: AntigravityAccessibilityService? = null
         @JvmStatic fun enabled() = active != null
-        fun dismissPending(){active?.pending?.complete(errorResult("quiet_mode"))}
         fun cancel() {
             stopSharing()
             active?.pending?.complete(errorResult("cancelled"))
@@ -150,10 +149,6 @@ class AntigravityAccessibilityService : AccessibilityService() {
 
     private fun request(result: CompletableFuture<JSONObject>,action:String,args:JSONObject,attempt:Int=0) {
         if (result.isDone) return
-        if(PromptSettings.quiet(this)){
-            result.complete(errorResult("quiet_mode").put("retry",false))
-            return
-        }
         if (active !== this || !ToolBridgeService.running() || !unlocked() || pending != null) {
             result.complete(errorResult("screen_unavailable"))
             return
@@ -205,7 +200,7 @@ class AntigravityAccessibilityService : AccessibilityService() {
                 if (result.isDone) return@setOnClickListener
                 val current = applicationRoot()
                 try {
-                    if (PromptSettings.quiet(this@AntigravityAccessibilityService) || current == null || !unlocked() || !ToolBridgeService.running() ||
+                    if (current == null || !unlocked() || !ToolBridgeService.running() ||
                         current.windowId != id || current.packageName?.toString() != pkg) {
                         result.complete(errorResult("window_changed"))
                     } else result.complete(if(reading)snapshot(current,pkg) else DeviceActions.execute(this@AntigravityAccessibilityService,current,action,args))

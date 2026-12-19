@@ -9,6 +9,10 @@ public final class TestQuickCommand {
             throw new AssertionError(input+" produced "+c);
     }
     public static void main(String[] args)throws Exception{
+        check("msg hi to shubham on WhatsApp","whatsapp","shubham","hi");
+        check("Send message see you soon to Shubham Roy via WhatsApp","whatsapp","Shubham Roy","see you soon");
+        check("go to his channel and list all latest videos","uploads","","");
+        check("latest videos @Example","uploads","@Example","");
         check("open whatsapp and msg shubham hi","whatsapp","shubham","hi");
         check("WhatsApp Shubham Roy: Hi there!","whatsapp","Shubham Roy","Hi there!");
         check("WhatsApp pe Shubham ko hi bhej","whatsapp","Shubham","hi");
@@ -35,7 +39,7 @@ public final class TestQuickCommand {
         if(!"no".equals(PromptSettings.decline(choices)))throw new AssertionError("Wrong quiet response");
         choices.put(new JSONObject().put("kind","allow_always").put("optionId","no"));
         if(PromptSettings.decline(choices)!=null)throw new AssertionError("Ambiguous option");
-        System.out.println("PASS: direct status commands, quiet rejection and ambiguous ACP options");
+        System.out.println("PASS: direct status commands, explicit rejection and ambiguous ACP options");
         ReviewLimit guard=new ReviewLimit();
         var raw=new JSONObject().put("package_name","com.google.android.youtube").put("toolSummary","Open YouTube");
         var request=new JSONObject().put("title","Run mcp_android_device_open_app").put("rawInput",raw);

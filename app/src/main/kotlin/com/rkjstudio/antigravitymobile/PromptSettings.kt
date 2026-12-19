@@ -4,13 +4,8 @@ import android.content.Context
 import org.json.JSONArray
 
 object PromptSettings {
-    @JvmStatic fun quiet(app:Context)=app.getSharedPreferences("agent_ui",Context.MODE_PRIVATE)
-        .getBoolean("quiet",true)
-
-    @JvmStatic fun setQuiet(app:Context,value:Boolean){
-        app.getSharedPreferences("agent_ui",Context.MODE_PRIVATE).edit().putBoolean("quiet",value).apply()
-        if(value)AntigravityAccessibilityService.dismissPending()
-    }
+    @JvmStatic fun inlineReview(app:Context)=app.getSharedPreferences("agent_ui",Context.MODE_PRIVATE)
+        .getBoolean("inline_review",true)
 
     // A missing or ambiguous rejection option cancels the request.
     @JvmStatic fun decline(options:JSONArray?):String? {

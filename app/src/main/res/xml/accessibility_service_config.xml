@@ -2,5 +2,6 @@
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:description="@string/screen_disclosure"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows"
     android:notificationTimeout="250"
     android:canRetrieveWindowContent="true" />

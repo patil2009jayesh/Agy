@@ -48,6 +48,10 @@ class ToolBridgeService : Service() {
         val key = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) })
         val local = LocalToolServer(key) {
             when (it) {
+                "network" -> device.network()
+                "audio" -> device.audio()
+                "display" -> device.display()
+                "time" -> device.time()
                 "battery" -> device.battery()
                 "wifi" -> device.wifi()
                 "screen" -> AntigravityAccessibilityService.read()
@@ -55,7 +59,11 @@ class ToolBridgeService : Service() {
             }
         }
         local.action={name,args->
-            if(name=="get_device_info"){
+            if(!running()) JSONObject().put("error","bridge_stopped")
+            else if(name=="open_app") AppIntents.launch(this,args.getString("package_name"))
+            else if(name=="draft_event") AppIntents.calendar(this,args)
+            else if(name=="compose_message") AppIntents.compose(this,args)
+            else if(name=="get_device_info"){
                 val ram=android.app.ActivityManager.MemoryInfo()
                 (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(ram)
                 JSONObject().put("model",android.os.Build.MODEL).put("android",android.os.Build.VERSION.RELEASE)

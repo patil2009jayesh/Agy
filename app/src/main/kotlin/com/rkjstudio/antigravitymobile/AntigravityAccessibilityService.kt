@@ -9,6 +9,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.LinearLayout
@@ -25,6 +26,19 @@ class AntigravityAccessibilityService : AccessibilityService() {
         @JvmStatic fun enabled() = active != null
         fun cancel() { active?.pending?.complete(errorResult("cancelled")) }
         private fun errorResult(code: String) = JSONObject().put("error", code)
+        // Called only by the in-app bubble's explicit Send + screen gesture.
+        @JvmStatic fun bubbleText(): JSONObject {
+            val service=active ?: return errorResult("accessibility_service_disabled")
+            if(!service.unlocked())return errorResult("locked")
+            val root=service.applicationRoot() ?: return errorResult("no_active_window")
+            return try {
+                val pkg=root.packageName.toString()
+                val text=service.snapshot(root,pkg).getString("screen_text")
+                if(text.isBlank())errorResult("no_visible_text")
+                else JSONObject().put("package_name",pkg).put("screen_text",text)
+            } finally { root.recycle() }
+        }
+
         fun read(action:String="read_screen",args:JSONObject=JSONObject()): JSONObject {
             val service = active ?: return errorResult("accessibility_service_disabled")
             val result = CompletableFuture<JSONObject>()
@@ -47,23 +61,41 @@ class AntigravityAccessibilityService : AccessibilityService() {
 
     private fun unlocked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
 
-    private fun request(result: CompletableFuture<JSONObject>,action:String,args:JSONObject) {
+    // A chat overlay or IME can own accessibility focus during dismissal.
+    // Only use a foreground application window. Never fall back to another app in the stack.
+    private fun applicationRoot(): AccessibilityNodeInfo? {
+        val list=windows
+        try {
+            val apps=list.filter { it.type==AccessibilityWindowInfo.TYPE_APPLICATION }
+            val target=apps.firstOrNull { it.isActive } ?: apps.firstOrNull { it.isFocused }
+            val root=target?.root ?: rootInActiveWindow ?: return null
+            if(root.packageName.isNullOrBlank() || (list.isNotEmpty() && apps.none { it.id==root.windowId }) ||
+                (target!=null && target.id!=root.windowId)){
+                root.recycle()
+                return null
+            }
+            return root
+        } finally { list.forEach { it.recycle() } }
+    }
+
+    private fun request(result: CompletableFuture<JSONObject>,action:String,args:JSONObject,attempt:Int=0) {
         if (result.isDone) return
         if (active !== this || !ToolBridgeService.running() || !unlocked() || pending != null) {
             result.complete(errorResult("screen_unavailable"))
             return
         }
-        val root = rootInActiveWindow
+        val root = applicationRoot()
         val pkg = root?.packageName?.toString()
         val id = root?.windowId
         root?.recycle()
         if (pkg.isNullOrBlank()) {
-            result.complete(errorResult("no_active_window"))
+            if(attempt<7)ui.postDelayed({request(result,action,args,attempt+1)},150)
+            else result.complete(errorResult("no_active_window"))
             return
         }
         val reading=action=="read_screen"
         if(!reading && (!DeviceActions.valid(action,args) ||
-            pkg != (if(action=="open_app")packageName else args.optString("package_name")))){
+            pkg != args.optString("package_name"))){
             result.complete(errorResult("unsupported_target"))
             return
         }
@@ -97,7 +129,7 @@ class AntigravityAccessibilityService : AccessibilityService() {
             ui.postDelayed({ isEnabled = true }, 800)
             setOnClickListener {
                 if (result.isDone) return@setOnClickListener
-                val current = rootInActiveWindow
+                val current = applicationRoot()
                 try {
                     if (current == null || !unlocked() || !ToolBridgeService.running() ||
                         current.windowId != id || current.packageName?.toString() != pkg) {

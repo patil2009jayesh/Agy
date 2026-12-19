@@ -13,6 +13,50 @@ import org.json.JSONObject
 import java.net.Inet4Address
 
 class DeviceInfoProvider(private val app: Context) {
+    fun network(): JSONObject {
+        val cm = checkNotNull(app.getSystemService(ConnectivityManager::class.java))
+        val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val transport = when {
+            caps == null -> "offline"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+            else -> "other"
+        }
+        return JSONObject().put("transport",transport)
+            .put("validated",caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)==true)
+            .put("captive_portal",caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)==true)
+            .put("metered",if(caps!=null)cm.isActiveNetworkMetered else JSONObject.NULL)
+    }
+
+    fun audio(): JSONObject {
+        val audio=checkNotNull(app.getSystemService(android.media.AudioManager::class.java))
+        val music=android.media.AudioManager.STREAM_MUSIC
+        val mode=when(audio.ringerMode){
+            android.media.AudioManager.RINGER_MODE_SILENT -> "silent"
+            android.media.AudioManager.RINGER_MODE_VIBRATE -> "vibrate"
+            else -> "normal"
+        }
+        return JSONObject().put("ringer",mode).put("media_volume",audio.getStreamVolume(music))
+            .put("media_max",audio.getStreamMaxVolume(music)).put("media_playing",audio.isMusicActive)
+    }
+
+    fun display(): JSONObject {
+        val metrics=app.resources.displayMetrics
+        val power=app.getSystemService(android.os.PowerManager::class.java)
+        return JSONObject().put("app_width_px",metrics.widthPixels).put("app_height_px",metrics.heightPixels)
+            .put("density_dpi",metrics.densityDpi).put("font_scale",app.resources.configuration.fontScale.toDouble())
+            .put("power_saver",power?.isPowerSaveMode==true)
+    }
+
+    fun time(): JSONObject {
+        val now=java.time.ZonedDateTime.now()
+        return JSONObject().put("local_time",now.toOffsetDateTime().toString())
+            .put("zone",now.zone.id).put("day",now.dayOfWeek.name)
+            .put("uptime_seconds",android.os.SystemClock.elapsedRealtime()/1000)
+    }
+
     fun battery(): JSONObject {
         val i = checkNotNull(app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))
         fun extra(key: String) = i.getIntExtra(key, -1)

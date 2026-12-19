@@ -1,19 +1,30 @@
-# Antigravity Mobile 0.7.1
+# Antigravity Mobile 0.8.0
 
 Independent ARM64 Android client for the official Antigravity CLI 1.6.1.
 
-## Download for ARM64
+## ARM64 packages
 
-[**Agy Preview**](builds/Antigravity-Mobile-Standalone-0.7.1-preview.apk?raw=true) · [**Antigravity Mobile**](builds/Antigravity-Mobile-Standalone-0.7.1.apk?raw=true) · [Checksums](builds/SHA256SUMS)
+This is a source-only update. The builds directory contains earlier versions. See the ARM64 build instructions below to build 0.8.0 with an authorized local engine.
+
+Use the 0.8.0 Preview APK for an existing Agy Preview installation and the standard APK for Antigravity Mobile. Both include the ARM64 engine when built with AGY_ARM64_FILE.
 
 Update the same variant you installed previously. For 0.4.0 use Preview alongside the original installation because the signing certificate changed.
+
+## Shortcuts in 0.8.0
+
+- **Setup → Phone details** shows local battery temperature, network validation, ringer mode, media volume, power saver, display, RAM and storage. The compact readings refresh when you return to Setup. A plus beside battery means connected to power or full. A question mark beside a network means Android has not verified internet access.
+- **Setup → Open app** searches launcher entries by name or package, including when the agent is offline. This picker keeps the list on the phone.
+- **Agent → +** opens shortcuts for apps, phone details, the bubble, diagnostics and draft prompts. The microphone opens the system recognizer to dictate into the composer. Speech may reach the recognizer provider. Review the text before sending.
+- **Files → Ask Agy** adds the selection or, with no selection, the file text to the draft. Choose a smaller selection if it exceeds the composer limit. Check for private content before you tap Send.
+- **Agent → + → Draft a calendar event** prepares a prompt. Add the title, date, time and duration, then send. The agent can check the phone time and open an event in the calendar app. Check the calendar and tap Save yourself. No calendar read or write permission is needed.
+- Start a fresh agent session with the bridge running after updating. Check for **16 tools listed**. On the phone, test “Use get_network and get_audio to report my connection and ringer mode” and check the result against **Phone details**.
 
 ## Floating assistant
 
 1. Start the ACP agent in **Setup**. Select **Floating assistant → Show bubble** and grant Android's **Display over other apps** permission to this variant. Return to Agy. If Android still shows the permission list, select Agy and check the toggle.
 2. Switch apps. Drag the mint Agy button to position it, tap to chat or hold for shortcuts. **Hide** keeps the bubble. **Close** removes it and clears its local transcript. **Full** returns to the main Agent tab. The main chat keeps messages from both entry points.
 3. **Mic** opens the phone's speech recognizer, which may send speech to its provider. Review the draft before tapping Send. Keyboard dictation is an alternative.
-4. **Screen** adds a request to use read_screen on your next Send, then collapses the panel. This requires a connected tool bridge and the accessibility service. Only approve if the package and visible screen are correct. Other tool permissions still require review in Agy.
+4. Tap **Screen** to enable **Send + screen**. Each tap on that send button collapses the panel, waits for the foreground app, then attaches its accessible text to your question. Keep that app visible until submission. This uses the Android accessibility service directly, even if the bridge is stopped. Tap **Screen** again or close the bubble to switch sharing off. Private messages can reach the model. Screenshots may include your bubble conversation. Protected screens may still block capture.
 5. Stopping the ACP session closes the bubble. It runs only while the existing session survives. Android may hide overlays on protected screens. The overlay does not start at boot.
 
 Device test checklist: deny permission, grant and return, switch apps, drag, send and cancel a message, dictate without sending, deny a screen request, approve one on a safe test screen, open Full, close and stop the agent.
@@ -28,7 +39,11 @@ Device test checklist: deny permission, grant and return, switch apps, drag, sen
 
 ### Approved interactions
 
-With Accessibility enabled and the bridge running, ACP can request open_app from Agy, click_node by unique exact label, type_text into an empty focused field, swipe via accessible scrolling, go_back and go_home. Supported targets are YouTube, Keep, Google or Android Calculator, ColorOS Calculator, Oppo Calculator and ColorOS Notes, identified by the package enum in the MCP schemas. All six require a local Allow once decision. Switches to a different package or window invalidate the request. Password fields and some sensitive labels block actions. These checks cannot detect every sensitive screen. Review the visible target before approving. Deny the request or stop the bridge to cancel.
+Type **WhatsApp kholo**, **Open Gmail** or **Open** followed by an exact launcher label in the Agent tab or bubble. Matching launches run locally without sharing the screen or requiring accessibility. Unmatched commands go to the model. The open_app tool also accepts an Android package or launcher label. Android may block a background launch. A launch request alone does not confirm what is visible.
+
+With the bridge running, ask the agent to use compose_message with channel whatsapp, whatsapp_business or email, a recipient and a body. Use an international phone number or an email address. This opens a draft. Check the recipient and tap Send in the destination app. The tool does not resolve address book names. On some Android builds the email client may ignore the body.
+
+Accessibility actions include click_node by unique exact label or its clickable parent, type_text in an empty focused field, swipe through available scroll actions, go_back and go_home. Targets include WhatsApp, WhatsApp Business, Gmail, YouTube, Keep, Google or Android Calculator, ColorOS Calculator, Oppo Calculator and ColorOS Notes. Each UI action and MCP screen read requires review. ACP may request its own permission. An active bubble can show that review over the current app. Check the screen before approving. Some sensitive labels and password fields block actions. These checks cannot identify every sensitive screen.
 
 For a smoke test, start the bridge and agent and ask for get_device_info. Open Google Calculator using open_app with com.google.android.calculator if installed. Try click_node for a digit. First deny and check that nothing happens, then try once with approval. Device tests are required for each manufacturer's UI.
 
@@ -42,7 +57,7 @@ For a smoke test, start the bridge and agent and ask for get_device_info. Open G
 
 The PTY relay is bundled for ARM64. It forwards keystrokes, window-size changes, and terminal output to a local xterm.js view. A working Android System WebView is required. The renderer has no web browsing or direct command-launch interface. The terminal uses only tools actually available to this app on Android.
 
-## Build 0.7.1 for ARM64
+## Build 0.8.0 for ARM64
 
 For a personal build with an authorized copy of the official Android ARM64 executable, follow the SDK and signing instructions below and run
 
@@ -54,7 +69,7 @@ Select the packaged APK matching your installed app. Updating in place requires 
 
 ## Android 17 ARM64
 
-For 0.7.1 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
+For 0.8.0 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
 
 ## Run on the phone
 
@@ -72,13 +87,19 @@ NanoHTTPD listens on IPv4 loopback only. All requests require the runtime X-Agy-
 
 | MCP tool | HTTP GET | Notes |
 | --- | --- | --- |
+| get_network | /api/network | Active network transport, internet validation, metering and sign-in portal |
+| get_audio | /api/audio | Ringer mode, media level, maximum and playback indicator |
+| get_display | /api/display | App area in pixels, density, font scale and battery saver |
+| get_time | /api/time | Device wall clock with offset, time zone, day and seconds since boot |
 | get_battery | /api/battery | Sticky battery broadcast, temperature in Celsius |
 | get_wifi | /api/wifi | Wi-Fi network IP, link speed, RSSI and SSID when available. Missing fine location returns permission_required for SSID |
 | read_screen | /api/screen | Visible text, descriptions, classes and clickable flags. Disabled service returns HTTP 503 and accessibility_service_disabled |
 
+The MCP-only draft_event tool takes title, start and end. Both times must include an ISO 8601 offset. The end must follow the start by at most 31 days. A successful intent request does not confirm that an event was saved.
+
 The default ACP session launches the bundled ARM64 stdio adapter from the APK native library directory. The helper forwards newline-delimited MCP requests to the Kotlin server at 127.0.0.1:8765. It uses a per-bridge credential in its own process environment. No token is passed in the command line. Keep terminal logs and app-private state private.
 
-When starting the agent with the bridge stopped, choose **Start with tools** or **Agent only**. Setup shows the handshake stage. “10 tools listed” records an authenticated tools/list request. Confirm model access separately with a real get_battery call. If initialization stalls, stop the agent, select **Use HTTP**, then restart the agent to try direct Streamable HTTP. Both transports use the same screen approval flow.
+When starting the agent with the bridge stopped, choose **Start with tools** or **Agent only**. Setup shows the handshake stage. “16 tools listed” records an authenticated tools/list request. Confirm model access separately with a real get_battery call. If initialization stalls, stop the agent, select **Use HTTP**, then restart the agent to try direct Streamable HTTP. Both transports use the same screen approval flow.
 
 The agent uses the private bin directory for a bash command-name symlink to Android /system/bin/sh. Only basic shell syntax is supported. The app checks read/write access with a disposable workspace file and runs a fixed shell probe before starting the agent. The agent's sandbox can impose additional restrictions.
 

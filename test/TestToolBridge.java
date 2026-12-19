@@ -49,8 +49,8 @@ public final class TestToolBridge {
                     var reply=new JSONObject(output.readLine());
                     if(reply.getInt("id")!=id)throw new AssertionError();
                     var result=reply.getJSONObject("result");
-                    if(method.equals("tools/list")&&(result.getJSONArray("tools").length()!=10||
-                        !server.getDiscovery().contains("10 tools listed")))throw new AssertionError();
+                    if(method.equals("tools/list")&&(result.getJSONArray("tools").length()!=16||
+                        !server.getDiscovery().contains("16 tools listed")))throw new AssertionError();
                     if(method.equals("tools/call")){
                         var data=new JSONObject(result.getJSONArray("content").getJSONObject(0).getString("text"));
                         if(id==5?!data.getString("error").equals("accessibility_service_disabled"):
@@ -67,8 +67,8 @@ public final class TestToolBridge {
             request("/mcp",KEY,"{bad",400);
             rpc("initialize","").getJSONObject("result").getJSONObject("capabilities").getJSONObject("tools");
             request("/mcp",KEY,"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",202);
-            if(rpc("tools/list","").getJSONObject("result").getJSONArray("tools").length()!=10)throw new AssertionError();
-            for(String name:new String[]{"get_battery","get_wifi","read_screen"}){
+            if(rpc("tools/list","").getJSONObject("result").getJSONArray("tools").length()!=16)throw new AssertionError();
+            for(String name:new String[]{"get_battery","get_wifi","read_screen","get_network","get_audio","get_display","get_time"}){
                 var result=rpc("tools/call",name).getJSONObject("result");
                 var data=new JSONObject(result.getJSONArray("content").getJSONObject(0).getString("text"));
                 if(name.equals("read_screen")){
@@ -86,6 +86,37 @@ public final class TestToolBridge {
             request("/mcp",KEY,call.toString(),200).getJSONObject("error");
             args1.put("package_name","com.google.android.calculator").put("label","bad\nlabel");
             request("/mcp",KEY,call.toString(),200).getJSONObject("error");
+            if(!"WhatsApp".equals(AppIntents.requestedApp("WhatsApp kholo"))||
+               !"Gmail".equals(AppIntents.requestedApp("Open Gmail"))||
+               AppIntents.requestedApp("describe WhatsApp")!=null)throw new AssertionError();
+            command.put("name","open_app").put("arguments",new JSONObject().put("package_name","com.whatsapp"));
+            request("/mcp",KEY,call.toString(),200).getJSONObject("result");
+            command.put("name","swipe").put("arguments",new JSONObject().put("package_name","com.whatsapp").put("direction","left"));
+            request("/mcp",KEY,call.toString(),200).getJSONObject("result");
+            var draft=new JSONObject().put("channel","whatsapp").put("recipient","+12025550123").put("body","Test & review");
+            command.put("name","compose_message").put("arguments",draft);
+            request("/mcp",KEY,call.toString(),200).getJSONObject("result");
+            draft.put("recipient","A friend");
+            request("/mcp",KEY,call.toString(),200).getJSONObject("error");
+            draft.put("channel","email").put("recipient","demo@example.org");
+            request("/mcp",KEY,call.toString(),200).getJSONObject("result");
+            draft.put("recipient","demo@example.org?bcc=other@example.org");
+            request("/mcp",KEY,call.toString(),200).getJSONObject("error");
+            System.out.println("PASS: local launch phrases, WhatsApp, horizontal scroll and draft validation");
+            var event=new JSONObject().put("title","Sync").put("start","2027-01-21T12:30:00+05:30")
+                .put("end","2027-01-21T13:00:00+05:30");
+            command.put("name","draft_event").put("arguments",event);
+            if(!request("/mcp",KEY,call.toString(),200).getJSONObject("result").toString().contains("draft_event"))throw new AssertionError();
+            for(String invalid:new String[]{"2027-01-21T12:30:00+05:30","2027-01-21T13:00:00","bad","2027-03-30T13:00:00Z"}){
+                event.put("end",invalid);
+                request("/mcp",KEY,call.toString(),200).getJSONObject("error");
+            }
+            for(String route:new String[]{"network","audio","time","display"}){
+                request("/api/"+route,"bad-key",null,403);
+                command.put("name","get_"+route);
+                request("/mcp",KEY,call.toString(),200).getJSONObject("error");
+            }
+            System.out.println("PASS: phone status routes, authorization, calendar offsets and date validation");
             request("/api/click_node",KEY,null,404);
             System.out.println("PASS: mock action dispatch, package guard, invalid label and HTTP isolation");
             rpc("tools/call","other").getJSONObject("error");

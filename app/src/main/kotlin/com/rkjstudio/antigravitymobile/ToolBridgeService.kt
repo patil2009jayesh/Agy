@@ -61,6 +61,7 @@ class ToolBridgeService : Service() {
         local.liveRead={AntigravityAccessibilityService.liveRead()}
         local.action={name,args->
             if(!running()) JSONObject().put("error","bridge_stopped")
+            else if(name=="search_youtube") AppIntents.youtube(this,args.getString("query"))
             else if(name=="open_app") AppIntents.launch(this,args.getString("package_name"))
             else if(name=="draft_event") AppIntents.calendar(this,args)
             else if(name=="compose_message") AppIntents.compose(this,args)

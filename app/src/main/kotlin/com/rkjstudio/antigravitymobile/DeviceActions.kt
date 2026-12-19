@@ -25,36 +25,49 @@ object DeviceActions {
         "up" -> Node.ACTION_SCROLL_FORWARD
         else -> Node.ACTION_SCROLL_BACKWARD
     }
+    private val searchLabels=setOf("search","ask meta ai or search","search youtube","search…","search...")
+    fun isSearch(pkg:String,label:String)=pkg in setOf("com.whatsapp","com.whatsapp.w4b","com.google.android.youtube") &&
+        label.trim().lowercase() in searchLabels
+
     fun execute(service:AccessibilityService,root:Node,name:String,args:JSONObject):JSONObject{
         val pkg=args.getString("package_name")
         fun fail(reason:String)=JSONObject().put("error",reason)
         if(!valid(name,args))return fail("invalid_action")
         if(root.packageName?.toString()!=pkg)return fail("wrong_app")
         val hits=mutableListOf<Node>()
-        var limit=300
+        // Only an exact search control may ignore unrelated payment menu labels.
+        val search=name=="click_node" && isSearch(pkg,args.optString("label"))
+        val budget=if(search)900 else 300
+        var limit=budget
         var blocked=false
         val sensitive=Regex("(?i)password|verification code|payment|purchase|sign in|credit card|one.time code")
-        fun walk(n:Node,depth:Int,parent:Node?=null){
+        fun walk(n:Node,depth:Int,parent:Node?=null,restricted:Boolean=false){
             val clickable=if(n.isClickable && n.isEnabled && n.isVisibleToUser && !n.isEditable && n.packageName?.toString()==pkg)n else parent
             if(--limit<0||depth>30||n.isPassword){blocked=true;return}
+            var unsafe=restricted
             if(n.isVisibleToUser&&n.isEnabled&&n.packageName?.toString()==pkg){
                 val labels=listOfNotNull(n.text?.toString(),n.contentDescription?.toString())
-                if(labels.any{sensitive.containsMatchIn(it)})blocked=true
+                if(labels.any{sensitive.containsMatchIn(it)}){
+                    if(!search){blocked=true;return}
+                    unsafe=true
+                }
+                if(search && clickable!=null && (clickable.isPassword||clickable.isEditable))unsafe=true
                 val match=when(name){
-                    "click_node" -> clickable!=null&&!n.isEditable&&args.optString("label") in labels
+                    "click_node" -> if(search) !unsafe && (clickable!=null || (n.isEditable&&n.isClickable)) &&
+                        labels.any { isSearch(pkg,it) } else clickable!=null&&!n.isEditable&&args.optString("label") in labels
                     "type_text" -> n.isEditable&&n.isFocused&&(n.text.isNullOrEmpty()||n.isShowingHintText)
                     "swipe" -> hits.isEmpty() && n.actionList.any { it.id==scrollId(args) }
                     else -> false
                 }
                 if(match){
-                    val hit=if(name=="click_node")clickable!! else n
+                    val hit=if(name=="click_node"&&!n.isEditable)clickable!! else n
                     if(hit !in hits)hits.add(Node.obtain(hit))
                 }
             }
             for(i in 0 until n.childCount){
-                if(blocked||i>=300){blocked=true;break}
+                if(blocked||i>=budget){blocked=true;break}
                 val child=n.getChild(i)?:continue
-                try{walk(child,depth+1,clickable)}finally{child.recycle()}
+                try{walk(child,depth+1,clickable,unsafe)}finally{child.recycle()}
             }
         }
         try{

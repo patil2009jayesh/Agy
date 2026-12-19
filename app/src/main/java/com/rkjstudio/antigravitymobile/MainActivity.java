@@ -67,6 +67,10 @@ public final class MainActivity extends Activity {
     private Slot selectedSlot=terminal;
     private boolean hasTerminal(){return terminal.live||shell.live;}
     private PhonePanel phone;
+    private ContactDraft contactDraft;
+    private TextView contactsState;
+    private Button contactsButton;
+    private final ReviewLimit reviewLimit=new ReviewLimit();
     private TextView powerValue,networkValue,spaceValue,badge;
     private final java.util.Map<String,TextView> toolCalls=new java.util.HashMap<>();
     private Button model;
@@ -94,7 +98,7 @@ public final class MainActivity extends Activity {
         vault=new GitHubVault(this);
         try{engine=new NativeEngine(getFilesDir(),new File(getApplicationInfo().nativeLibraryDir,"libagy.so"));}
         catch(IOException ignored){}
-        phone=new PhonePanel(this,work);
+        phone=new PhonePanel(this,work);contactDraft=new ContactDraft(this,work);
         createUi();
         if(engine==null)status.setText("Could not prepare app storage.");
         updateButtons();
@@ -242,6 +246,9 @@ public final class MainActivity extends Activity {
         locationButton=button("Request",false,()->requestPermissions(new String[]{
             android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION},74));
         locationState=toolRow(box,locationButton);
+        contactsButton=button("Allow",false,()->requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS},97));
+        contactsState=toolRow(box,contactsButton);
+        box.addView(label("Optional. Look up saved phone numbers locally for WhatsApp by name. The agent does not receive your contacts.",12,DIM,false));
         screenState=toolRow(box,button("Open settings",false,()->new AlertDialog.Builder(this)
             .setTitle("Share screen text with Antigravity?")
             .setMessage("Enable Antigravity screen reader in Accessibility. Choose Once or Live in the bubble or approve a read request to share the visible app’s text and controls with the AI model. Supported apps also allow one approved click, text entry, scroll or navigation at a time. Private information may be included. Disable the service in Settings at any time.")
@@ -265,6 +272,9 @@ public final class MainActivity extends Activity {
         mcpState.setText((useHttp?"HTTP":"stdio")+" • "+discovery);
         locationState.setText(fine?"Location  •  Granted":"Location for Wi-Fi name");
         locationButton.setVisibility(fine?View.GONE:View.VISIBLE);
+        boolean contacts=granted(android.Manifest.permission.READ_CONTACTS);
+        contactsState.setText(contacts?"WhatsApp contacts  •  Ready":"WhatsApp contact search");
+        contactsButton.setVisibility(contacts?View.GONE:View.VISIBLE);
         screenState.setText("Accessibility\n"+(AntigravityAccessibilityService.enabled()?"Enabled":"Disabled"));
     }
     @Override protected void onResume(){super.onResume();watchTools.run();phone.update(powerValue,networkValue,spaceValue);
@@ -301,7 +311,7 @@ public final class MainActivity extends Activity {
         LinearLayout setup=column();pad(setup,14,6);scroll.addView(setup);dashboard(setup);
 
         LinearLayout h=section(setup,"Local agent");
-        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 0.8.1",12,ACCENT,true));gap(h,8);
+        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 0.8.2",12,ACCENT,true));gap(h,8);
         if(engine==null || !engine.bundled() || !supported()){h.addView(label(engineHelp(),13,DIM,false));gap(h,10);}
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,6);
         go=button("Start agent",true,this::startAgent);
@@ -971,6 +981,22 @@ public final class MainActivity extends Activity {
     }
     private void submitPrompt(String text,String shown){
         AcpClient a=acp;if(a==null||busy)return;
+        QuickCommand command=text.equals(shown)?QuickCommand.parse(text):null;
+        if(command!=null){
+            if(bubble!=null)bubble.collapse();
+            add("YOU",shown);
+            if("youtube".equals(command.getKind())){
+                JSONObject result=AppIntents.youtube(this,command.getQuery());
+                add("AGENT",result.optBoolean("launch_requested")?"Requested YouTube results for "+command.getQuery():"Could not open YouTube results.");
+            }else if(!granted(android.Manifest.permission.READ_CONTACTS)&&!command.getQuery().matches("[+][0-9]{7,15}")){
+                String info="Enable WhatsApp contact search once in Setup → Device tools, or use an international number.";
+                add("AGENT",info);Toast.makeText(this,info,Toast.LENGTH_LONG).show();
+            }else{
+                add("AGENT","Looking up the chat locally. Review any draft in WhatsApp before sending.");
+                contactDraft.find(command);
+            }
+            return;
+        }
         String appName=AppIntents.requestedApp(shown);
         if(appName!=null && text.equals(shown)){
             try{
@@ -981,7 +1007,7 @@ public final class MainActivity extends Activity {
                 }
             }catch(RuntimeException ignored){}
         }
-        toolCalls.clear();lastAgent=null;add("YOU",shown);busy=true;updateButtons();
+        reviewLimit.reset();toolCalls.clear();lastAgent=null;add("YOU",shown);busy=true;updateButtons();
         int j=generation;
         writes.execute(()->a.prompt(text).whenComplete((ok,e)->ui.post(()->{
             if(destroyed||generation!=j)return;
@@ -1049,6 +1075,17 @@ public final class MainActivity extends Activity {
             if("reject_once".equals(o.optString("kind")))no=o.optString("optionId");
         }
         final String allow=yes,deny=no;
+        if(reviewLimit.repeated(tool)){
+            answer(item,deny);
+            activeReview=null;
+            if(!reviewLimit.notified){
+                reviewLimit.notified=true;
+                add("AGENT","Stopped a repeated tool request. Try ‘YouTube search …’ or ‘WhatsApp name: message’ directly.");
+                cancelTurn();
+            }
+            ui.post(this::review);
+            return;
+        }
         String raw=tool==null?"":tool.optString("rawInput","");
         // If there is nothing inspectable, don't allow the action from this client.
         boolean safePreview=!raw.isEmpty()&&raw.length()<=3000&&!"null".equals(raw);
@@ -1077,6 +1114,7 @@ public final class MainActivity extends Activity {
 
     private void stop(String message){
         overlayRequested=false;
+        contactDraft.cancel();
         if(bubble!=null)bubble.close();
 
         ++generation;starting=false;busy=false;mode="";browserUrl=null;

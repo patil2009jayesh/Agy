@@ -7,7 +7,7 @@ import android.net.Uri
 import org.json.JSONObject
 
 object AppIntents {
-    private val aliases=mapOf("whatsapp" to "com.whatsapp","whatsapp business" to "com.whatsapp.w4b",
+    private val aliases=mapOf("yt" to "com.google.android.youtube","wa" to "com.whatsapp","whatsapp" to "com.whatsapp","whatsapp business" to "com.whatsapp.w4b",
         "gmail" to "com.google.android.gm","youtube" to "com.google.android.youtube")
     private val command=Regex("""(?i)^(?:open|launch|start|khol) (.{1,80})$|^(.{1,80}?) (?:open kar(?:o| de)?|kholo|khol(?: de)?)$""")
     @JvmStatic fun requestedApp(text:String):String? {
@@ -24,6 +24,17 @@ object AppIntents {
             "email" -> to.length<=254 && Regex("""[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}""").matches(to)
             else -> false
         }
+    }
+
+    @JvmStatic fun youtube(context:Context,query:String):JSONObject {
+        val url=Uri.parse("https://www.youtube.com/results").buildUpon()
+            .appendQueryParameter("search_query",query).build()
+        val pkg="com.google.android.youtube"
+        val result=start(context,Intent(Intent.ACTION_VIEW,url).setPackage(pkg))
+        if(result.optString("error")!="app_unavailable")return result
+        val search=start(context,Intent(Intent.ACTION_SEARCH).setPackage(pkg)
+            .putExtra(android.app.SearchManager.QUERY,query))
+        return if(search.optString("error")=="app_unavailable")start(context,Intent(Intent.ACTION_VIEW,url)) else search
     }
 
     @JvmStatic fun launch(context:Context,name:String):JSONObject {

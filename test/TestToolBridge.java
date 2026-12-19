@@ -49,8 +49,8 @@ public final class TestToolBridge {
                     var reply=new JSONObject(output.readLine());
                     if(reply.getInt("id")!=id)throw new AssertionError();
                     var result=reply.getJSONObject("result");
-                    if(method.equals("tools/list")&&(result.getJSONArray("tools").length()!=16||
-                        !server.getDiscovery().contains("16 tools listed")))throw new AssertionError();
+                    if(method.equals("tools/list")&&(result.getJSONArray("tools").length()!=17||
+                        !server.getDiscovery().contains("17 tools listed")))throw new AssertionError();
                     if(method.equals("tools/call")){
                         var data=new JSONObject(result.getJSONArray("content").getJSONObject(0).getString("text"));
                         if(id==5?!data.getString("error").equals("accessibility_service_disabled"):
@@ -67,7 +67,7 @@ public final class TestToolBridge {
             request("/mcp",KEY,"{bad",400);
             rpc("initialize","").getJSONObject("result").getJSONObject("capabilities").getJSONObject("tools");
             request("/mcp",KEY,"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",202);
-            if(rpc("tools/list","").getJSONObject("result").getJSONArray("tools").length()!=16)throw new AssertionError();
+            if(rpc("tools/list","").getJSONObject("result").getJSONArray("tools").length()!=17)throw new AssertionError();
             for(String name:new String[]{"get_battery","get_wifi","read_screen","get_network","get_audio","get_display","get_time"}){
                 var result=rpc("tools/call",name).getJSONObject("result");
                 var data=new JSONObject(result.getJSONArray("content").getJSONObject(0).getString("text"));
@@ -107,6 +107,13 @@ public final class TestToolBridge {
             if(!"WhatsApp".equals(AppIntents.requestedApp("WhatsApp kholo"))||
                !"Gmail".equals(AppIntents.requestedApp("Open Gmail"))||
                AppIntents.requestedApp("describe WhatsApp")!=null)throw new AssertionError();
+            var search=new JSONObject().put("query","A & B").put("toolSummary","Search YouTube");
+            command.put("name","search_youtube").put("arguments",search);
+            if(!request("/mcp",KEY,call.toString(),200).getJSONObject("result").toString().contains("search_youtube"))throw new AssertionError();
+            search.put("extra",true);
+            request("/mcp",KEY,call.toString(),200).getJSONObject("error");
+            search.remove("extra");search.put("query"," ");
+            request("/mcp",KEY,call.toString(),200).getJSONObject("error");
             command.put("name","open_app").put("arguments",new JSONObject().put("package_name","com.whatsapp"));
             request("/mcp",KEY,call.toString(),200).getJSONObject("result");
             command.put("name","swipe").put("arguments",new JSONObject().put("package_name","com.whatsapp").put("direction","left"));

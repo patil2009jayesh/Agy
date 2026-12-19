@@ -188,7 +188,7 @@ final class FloatingChat {
         if(waiting){host.cancel();return;}
         if(sharing)return;
         String text=draft.getText().toString().trim();
-        if(mode==CHAT||AppIntents.requestedApp(text)!=null){
+        if(mode==CHAT||QuickCommand.parse(text)!=null||AppIntents.requestedApp(text)!=null){
             if(text.isEmpty()){draft.requestFocus();app.getSystemService(InputMethodManager.class).showSoftInput(draft,0);return;}
             if(host.submit(text,""))draft.setText("");
             return;

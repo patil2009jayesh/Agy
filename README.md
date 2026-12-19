@@ -1,41 +1,72 @@
-# Antigravity Mobile — Standalone Android 9 preview
+# Antigravity Mobile 0.5.0
 
-A single sideload APK with its own native UI, private workspace, manual Android shell console and an on-device [Antigravity ACP](https://antigravity.google/docs/cli/acp/) client. No UserLAnd, Termux, SSH, Python daemon or localhost WebSocket. This independent preview is not a Google product.
+Independent native Android client for the official Antigravity CLI 1.6.1. The primary target is the Oppo K1 running Android 9 ARM64. The builds directory retains 0.4.0 and contains two preview-signed APKs for 0.5.0.
 
-**[Download the signed v0.4.0 APK](https://github.com/patil2009jayesh/Agy/raw/refs/heads/main/builds/Antigravity-Mobile-Standalone-0.4.0.apk)** · [SHA-256](builds/SHA256SUMS)
+**[Download Agy Preview](builds/Antigravity-Mobile-Standalone-0.5.0-preview.apk?raw=true)** for a separate install alongside 0.4.0. The [original package APK](builds/Antigravity-Mobile-Standalone-0.5.0.apk?raw=true) uses a different signing certificate from 0.4.0 and cannot update it in place. [SHA-256 checksums](builds/SHA256SUMS)
 
-## First run
-1. Install the APK on **64-bit Android 9 (API 28)**. The engine buttons stay disabled on other Android versions/ABIs in this preview. That's intentional: this path executes a verified native file from app-private storage using Android 9 behavior, not a workaround for newer Android code-execution restrictions.
-2. Tap **Install official engine**. The app downloads Google's own Android ARM64 package directly over HTTPS, verifies the pinned release SHA-512, extracts only the expected binary, then verifies the binary again. The download is about 83 MB; it expands to 268 MiB. Keep at least 500 MB free. The official engine is not bundled or redistributed in the APK or ZIP.
-3. Tap **Sign in**, follow the official Google flow, and use the browser-link button only if it appears. The app never asks for your Google password or extracts Google tokens.
-4. Tap **Start agent**. This launches `agy acp --sandbox` inside the app's ordinary Android UID, with the working directory and HOME private to this APK. If the Android build cannot start its own terminal sandbox, the app does not retry with sandboxing disabled. **Terminal → Open Android shell** is a manual command console using Android's /system/bin/sh, not a Debian distro or PTY. The agent has no API to control that console or the wider phone.
+## Run on the phone
 
-The foreground notification is active while the official engine runs and can stop the session. ColorOS may still suspend/kill the app under memory pressure; this preview does not restart on boot or override OEM restrictions. Antigravity sign-in and model use require internet. No ADB, accessibility, notifications access, private data APIs or permission-granting features.
+1. Use **Agy Preview** (package `com.rkjstudio.antigravitymobile.preview`) for a separate install if you already have 0.4.0. It has separate storage and sign-in. Updating the original package in place requires its original signing key. Uninstalling clears app data.
+2. In **Setup**, install the official engine (83 MB download, keep 500 MB free) and sign in. Installation checks both the archive and extracted binary against pinned SHA-512 digests. The engine uses the app's private workspace with `agy acp --sandbox`.
+3. Start **Device tools** and wait for **Running**. Location is optional. Android 9 may also require the system location switch for SSID. Enable **Antigravity screen reader** or **Agy Preview screen reader** through **Open settings** only if you want screen sharing.
+4. Tap **Start agent**. Try “Use get_battery”, “Use get_wifi”, and “Use read_screen”. Switch to the desired screen before the approval appears. **Share once** allows one read of the same unlocked window. A changed window, denial or 20-second timeout prevents sharing. Some apps expose little or no accessible text. Password and editable nodes are skipped. Other visible information, including private messages and codes, can still reach the remote AI model. Treat screen content as untrusted.
+5. Stop the bridge in Setup or via its notification. Each bridge start rotates its credential. Restart the agent after changing bridge state. Only one app can own port 8765 at a time.
 
-## Verification
-- APK built with Android SDK 35 / JDK 21, minSdk 28, signed and checked with apksigner.
-- Downloaded official Android ARM64 package 1.6.1 separately. Ran the same Java archive verification and extraction path against it, verified the extracted digest, rejected an incorrect digest and inspected the AArch64 Android PIE. The binary's build note indicates Android API 24 and its interpreter is /system/bin/linker64; that is not a test on an Oppo K1.
-- The JSON-RPC design reuses the previously exercised official ACP handshake. The actual Android executable, browser login callback, sandbox availability and ColorOS foreground behavior still need an Oppo K1 run.
+The bridge is a user-started sticky foreground service independent of the Activity. It has no boot receiver and holds no continuous wake lock. ColorOS can still stop the process. Back backgrounds an active session. Explicit stop, Activity destruction and process death can end the agent. An interrupted turn is not restored. The manual shell uses /system/bin/sh with no PTY. The bridge provides no shell, taps or typing.
+
+## Device tools
+
+NanoHTTPD listens on IPv4 loopback only. All requests require the runtime X-Agy-Token header. Origin-bearing requests are refused. Each MCP call issues an authenticated GET with redirects and proxies disabled. Only the loopback IP has a cleartext exception. Local app processes sharing this UID are trusted.
+
+| MCP tool | HTTP GET | Notes |
+| --- | --- | --- |
+| get_battery | /api/battery | Sticky battery broadcast, temperature in Celsius |
+| get_wifi | /api/wifi | Wi-Fi network IP, link speed, RSSI and SSID when available. Missing fine location returns permission_required for SSID |
+| read_screen | /api/screen | Visible text, descriptions, classes and clickable flags. Disabled service returns HTTP 503 and accessibility_service_disabled |
+
+The Kotlin MCP server supports stateless Streamable HTTP. No Python, Node, bash, config file or external server is needed. AcpClient sends the following fields in session/new when the bridge is running. The placeholder is generated in memory and should never be pasted into chat.
+
+```json
+{
+  "mcpServers": [{
+    "name": "android-device",
+    "type": "http",
+    "url": "http://127.0.0.1:8765/mcp",
+    "headers": [{"name": "X-Agy-Token", "value": "<runtime secret>"}]
+  }],
+  "_meta": {"antigravity": {"eagerMcpServers": ["android-device"]}}
+}
+```
+
+The accessibility service requests window content only. Screen output is bounded to 300 visited nodes and depth 32, with individual text fields capped at 512 characters. UI chat responses are split into continuation cards. The visible history keeps the most recent 45 cards.
+
+## GitHub
+
+Use a short-lived, repository-scoped fine-grained PAT. Select **Contents read-only** for preview and import. The app verifies identity and stores credentials using Android Keystore AES-GCM. Removing a profile does not revoke the PAT on GitHub. A compromised same-UID runtime is outside the protection of the vault.
+
+**Import workspace snapshot** copies default branch files to a fresh workspace folder, without Git history, symlinks or submodules. Limits are 400 tree entries, 2.5 MB per file and 12 MB overall. Large imports can exhaust API rate limits. Files in the workspace are accessible to the agent.
+
+**Edit file on a new branch** loads one existing UTF-8 file up to 24 KB from GitHub. Review the edited file and commit message before publishing with **Contents read and write** permission. GitHub creates a new mobile branch and commits to it. The app does not update the default branch or expose the PAT or publishing controls as MCP tools. This editor operates separately from imported files.
 
 ## Build
-Set `ANDROID_SDK_ROOT` with API 35 and Build Tools 35.0.1 and run `./scripts/build.sh` using JDK 21. Supply your own PKCS12 with alias `agm` through `AGM_SIGNING_KEY` / `AGM_SIGNING_PASSWORD` for reproducible updates. Keys, auth data and Google binaries are not included.
 
-## GitHub accounts (0.4.0)
+Use Linux, JDK 21, curl, zip, sha256sum, Android SDK API 35 and Build Tools 35.0.1 (or set BUILD_TOOLS_VERSION=35.0.0). The existing shell build downloads and verifies pinned Maven dependencies including NanoHTTPD 2.3.1 and Kotlin 1.9.24. No Gradle project is required.
 
-Open **GitHub → Add GitHub account** and enter the account’s GitHub username and a
-[fine-grained PAT](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
-Limit it to the repositories you intend to read and grant **Contents: Read-only**.
-The app verifies the username with GitHub before saving. Select any saved profile
-and enter `owner/repository` plus an optional path on the default branch. Preview
-lists a directory or shows a UTF-8 text file under 24 KB. Add that context to the
-Agent composer only after reviewing it. Sending from the composer shares the
-selected repository text with Antigravity; unselected repo data is not sent.
-This build does not clone, push, or give the model an autonomous GitHub tool.
+```sh
+export ANDROID_SDK_ROOT=/path/to/sdk
+SIDE_BY_SIDE=both ./scripts/build.sh
+```
 
-Credentials are encrypted at rest with Android Keystore AES-GCM, excluded from
-Android backup, hidden in the entry dialog, and used only on fixed HTTPS GitHub
-API reads. The app never supplies the saved token to ACP, child process
-arguments, or environment variables. This is not an isolation boundary against
-compromised code running under the same Android app UID or a compromised phone;
-use narrowly scoped, expiring credentials and trusted CLI releases. Removing an
-account deletes its local entry but does not revoke its PAT on GitHub.
+Output goes to .build/. For existing installs set AGM_SIGNING_KEY and AGM_SIGNING_PASSWORD for the original PKCS12 key with alias agm. Otherwise the script generates a local preview key. Never publish that private key.
+
+Standard builds use the downloaded executable only on API 28 ARM64. For a personal ARM64 build on newer Android versions, AGY_ARM64_FILE may point to the extracted official 1.6.1 Android executable if you have permission to package it. The script verifies the pinned hash and includes it as libagy.so in the APK native library directory. This optional path still requires device validation. Do not redistribute the engine without authorization.
+
+## Host checks
+
+After building, set JSON_JAR to org.json 20240303 from Maven Central. The bridge test needs free loopback port 8765. It uses synthetic device responses. The release test takes the official Android ARM64 tar.gz as input.
+
+```sh
+JSON_JAR=/path/to/json-20240303.jar ./scripts/test.sh /path/to/cli_android_arm64.tar.gz
+```
+
+On a real device verify sign-in, ACP tool discovery, denied and granted location access, screen approval and denial, notification stop, Back, and ColorOS background handling. Mock tests cannot establish these platform behaviors.

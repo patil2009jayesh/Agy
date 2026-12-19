@@ -1,0 +1,69 @@
+package com.rkjstudio.antigravitymobile
+
+import android.app.*
+import android.content.Intent
+import android.os.IBinder
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.SecureRandom
+import java.util.Base64
+
+class ToolBridgeService : Service() {
+    companion object {
+        @Volatile private var secret: String? = null
+        @JvmStatic fun running() = secret != null
+        @JvmStatic fun servers(): JSONArray {
+            val key = secret ?: return JSONArray()
+            val header = JSONObject().put("name", "X-Agy-Token").put("value", key)
+            return JSONArray().put(JSONObject().put("type", "http").put("name", "android-device")
+                .put("url", "http://127.0.0.1:8765/mcp").put("headers", JSONArray().put(header)))
+        }
+    }
+    private var server: LocalToolServer? = null
+    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "stop") {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (server != null) return START_STICKY
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(NotificationChannel("tools", "Device tools", NotificationManager.IMPORTANCE_LOW))
+        val stop = PendingIntent.getService(this, 81, Intent(this, javaClass).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 82, packageManager.getLaunchIntentForPackage(packageName)!!,
+            PendingIntent.FLAG_IMMUTABLE)
+        startForeground(81, Notification.Builder(this, "tools").setContentTitle("Antigravity • Device tools")
+            .setSmallIcon(android.R.drawable.stat_notify_sync).setContentText("Loopback active • Screen reads require approval")
+            .setOngoing(true).setContentIntent(open).addAction(Notification.Action.Builder(null, "Stop", stop).build()).build())
+        val device = DeviceInfoProvider(applicationContext)
+        val key = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) })
+        val local = LocalToolServer(key) {
+            when (it) {
+                "battery" -> device.battery()
+                "wifi" -> device.wifi()
+                "screen" -> AntigravityAccessibilityService.read()
+                else -> error("Unknown device tool")
+            }
+        }
+        return try {
+            local.start(5000, true)
+            server = local
+            secret = key
+            START_STICKY
+        } catch (_: Exception) {
+            local.stop()
+            Toast.makeText(this, "Cannot start device tools on port 8765", Toast.LENGTH_LONG).show()
+            stopSelf()
+            START_NOT_STICKY
+        }
+    }
+
+    override fun onDestroy() {
+        secret = null
+        AntigravityAccessibilityService.cancel()
+        server?.stop()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
+    }
+}

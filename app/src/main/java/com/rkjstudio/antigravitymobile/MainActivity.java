@@ -22,8 +22,8 @@ import java.util.regex.*;
 import org.json.*;
 
 public final class MainActivity extends Activity {
-    private static final int BG=0xff12171e, CARD=0xff1c242e, STROKE=0xff364453,
-        INK=0xffeaf0f6, DIM=0xffb2becb, ACCENT=0xffa8cdf1, DEEP=0xff101e2c;
+    private static final int BG=0xff0c131a, CARD=0xff15212b, STROKE=0xff304350,
+        INK=0xffeaf0f6, DIM=0xffb2becb, ACCENT=0xff79e3c3, DEEP=0xff101e2c;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService work=Executors.newCachedThreadPool();
     private final ExecutorService writes=Executors.newSingleThreadExecutor();
@@ -36,7 +36,7 @@ public final class MainActivity extends Activity {
     private LinearLayout accountPanel, accountRows;
     private TextView githubStatus, githubPreview;
     private EditText githubRepo, githubPath;
-    private Button githubRead, githubAdd, githubStage;
+    private Button githubRead, githubAdd, githubStage, githubImport, githubEdit;
     private String stagedGitHub="", stagedFor="";
     private boolean githubBusy;
     private LinearLayout root,content,tabs,home,chat,console,chatRows;
@@ -61,9 +61,10 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         vault=new GitHubVault(this);
+        try{engine=new NativeEngine(getFilesDir(),new File(getApplicationInfo().nativeLibraryDir,"libagy.so"));}
+        catch(IOException ignored){}
         createUi();
-        try{engine=new NativeEngine(getFilesDir());}
-        catch(IOException e){status.setText("Could not prepare app storage.");}
+        if(engine==null)status.setText("Could not prepare app storage.");
         updateButtons();
     }
     private int d(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -80,13 +81,76 @@ public final class MainActivity extends Activity {
     }
     private Button button(String text,boolean main,Runnable action){
         Button b=new Button(this);b.setText(text);b.setTextColor(main?DEEP:INK);b.setTextSize(13);b.setAllCaps(false);
-        b.setMinHeight(d(43));b.setMinWidth(0);b.setMinimumWidth(0);pad(b,13,5);b.setBackground(fill(main?ACCENT:CARD,main?0:STROKE,10));
+        b.setMinHeight(d(48));b.setMinWidth(0);b.setMinimumWidth(0);pad(b,13,5);b.setBackground(fill(main?ACCENT:CARD,main?0:STROKE,10));
         b.setOnClickListener(v->action.run());return b;
     }
     private EditText field(String hint,boolean single){
         EditText e=new EditText(this);e.setHint(hint);e.setTextColor(INK);e.setHintTextColor(DIM);e.setTextSize(14);
         e.setSingleLine(single);e.setMaxLines(single?1:5);e.setSaveEnabled(false);pad(e,12,10);
         e.setBackground(fill(CARD,STROKE,10));return e;
+    }
+    private TextView bridgeState,locationState,screenState;
+    private Button bridgeToggle,locationButton;
+    private final Runnable watchTools=new Runnable(){
+        @Override public void run(){
+            if(destroyed)return;
+            refreshTools();
+            ui.postDelayed(this,1200);
+        }
+    };
+    private LinearLayout section(LinearLayout parent,String title){
+        LinearLayout box=column();pad(box,15,14);box.setBackground(fill(CARD,STROKE,18));
+        parent.addView(box);gap(parent,14);box.addView(label(title,18,INK,true));gap(box,7);
+        return box;
+    }
+    private TextView toolRow(LinearLayout box,Button action){
+        LinearLayout line=row();TextView text=label("",13,INK,false);
+        line.addView(text,new LinearLayout.LayoutParams(0,-2,1));line.addView(action);
+        gap(box,8);box.addView(line);return text;
+    }
+    private void createTools(LinearLayout parent){
+        LinearLayout box=section(parent,"Device tools");
+        box.addView(label("127.0.0.1:8765   •   This phone only",12,ACCENT,true));
+        bridgeToggle=button("Start",true,()->{
+            Intent service=new Intent(this,ToolBridgeService.class);
+            if(ToolBridgeService.running())stopService(service);
+            else {
+                if(Build.VERSION.SDK_INT>=33 && !granted("android.permission.POST_NOTIFICATIONS"))
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},75);
+                startForegroundService(service);
+            }
+            if(acp!=null||starting)status.setText("Restart the agent to refresh device tools.");
+            ui.postDelayed(this::refreshTools,300);
+        });
+        bridgeState=toolRow(box,bridgeToggle);
+        locationButton=button("Request",false,()->requestPermissions(new String[]{
+            android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION},74));
+        locationState=toolRow(box,locationButton);
+        screenState=toolRow(box,button("Open settings",false,()->new AlertDialog.Builder(this)
+            .setTitle("Share screen text with Antigravity?")
+            .setMessage("Enable Antigravity screen reader in Accessibility. Each request asks before sharing the visible app’s text and controls with the AI model. Private information may be included. Disable the service in Settings at any time.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Open settings",(dialog,which)->
+                startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))).show()));
+        gap(box,12);
+        box.addView(label("Start the bridge before starting the agent. Each screen read needs your approval.",12,DIM,false));
+    }
+    private boolean granted(String name){
+        return checkSelfPermission(name)==android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+    private void refreshTools(){
+        boolean running=ToolBridgeService.running(),fine=granted(android.Manifest.permission.ACCESS_FINE_LOCATION);
+        bridgeState.setText(running?"Bridge  •  Running":"Bridge  •  Stopped");
+        bridgeState.setTextColor(running?ACCENT:INK);
+        bridgeToggle.setText(running?"Stop":"Start");
+        locationState.setText(fine?"Location  •  Granted":"Location for Wi-Fi name");
+        locationButton.setVisibility(fine?View.GONE:View.VISIBLE);
+        screenState.setText("Accessibility\n"+(AntigravityAccessibilityService.enabled()?"Enabled":"Disabled"));
+    }
+    @Override protected void onResume(){super.onResume();watchTools.run();}
+    @Override protected void onPause(){ui.removeCallbacks(watchTools);super.onPause();}
+    @Override public void onBackPressed(){
+        if((child!=null||starting||installing)&&moveTaskToBack(true))return;
+        super.onBackPressed();
     }
     private void createUi(){
         root=column();root.setBackgroundColor(BG);
@@ -97,23 +161,21 @@ public final class MainActivity extends Activity {
         });
         setContentView(root);
         LinearLayout top=column();pad(top,15,11);
-        top.addView(label("ANTIGRAVITY MOBILE",22,INK,true));
-        gap(top,6);status=label("ON-DEVICE  /  STANDALONE PREVIEW",12,DIM,false);top.addView(status);
+        top.addView(label("Antigravity Mobile",22,INK,true));
+        gap(top,6);status=label("On device   •   Android "+Build.VERSION.RELEASE+"   /   ARM64",12,DIM,false);top.addView(status);
         root.addView(top);
         tabs=row();pad(tabs,11,3);root.addView(tabs);
         content=column();root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         home=column();ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);home.addView(scroll,new LinearLayout.LayoutParams(-1,-1));
-        LinearLayout h=column();pad(h,17,13);scroll.addView(h);
-        h.addView(label("Local engine",23,INK,true));gap(h,8);
-        TextView text=label("One APK. The official ARM64 engine runs directly inside this app, with its own private workspace. No UserLAnd, Termux, SSH or local server.",14,DIM,false);text.setLineSpacing(d(3),1);h.addView(text);gap(h,14);
-        h.addView(label("TARGET   ANDROID 9  /  ARM64",11,ACCENT,true));gap(h,7);
-        h.addView(label("First run downloads about 83 MB from Google. Keep at least 500 MB of free space. Google sign-in happens in the official engine/browser flow.",13,DIM,false));gap(h,15);
+        LinearLayout setup=column();pad(setup,15,14);scroll.addView(setup);
+        createTools(setup);
+        LinearLayout h=section(setup,"Local engine");
+        h.addView(label("Antigravity CLI  "+NativeEngine.VERSION+"   •   ARM64",12,ACCENT,true));gap(h,10);
+        h.addView(label(engine!=null&&engine.bundled()?"Engine packaged in this APK. Sign in to start a session.":"Download 83 MB from Google. Keep 500 MB free, then sign in and start a session.",13,DIM,false));gap(h,14);
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,8);
         login=button("Sign in to Antigravity",false,()->openEngine(true));h.addView(login);gap(h,8);
         go=button("Start agent",false,()->openEngine(false));h.addView(go);gap(h,8);
         kill=button("Stop local process",false,()->stop("Stopped by you."));h.addView(kill);gap(h,13);
-        h.addView(label("The app has Internet access only. No ADB, accessibility, notification access or phone automation. This preview runs while Android keeps its process alive.",12,DIM,false));
-
         chat=column();pad(chat,13,10);chatScroll=new ScrollView(this);chatScroll.setFillViewport(true);
         chatRows=column();chatScroll.addView(chatRows);chat.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));
         add("WORKSPACE","Once signed in, start the on-device agent from Setup.");
@@ -138,7 +200,7 @@ public final class MainActivity extends Activity {
         content.addView("Setup".equals(name)?home:"Agent".equals(name)?chat:"GitHub".equals(name)?accountPanel:console,new LinearLayout.LayoutParams(-1,-1));
         tabs.removeAllViews();
         for(String t:new String[]{"Setup","Agent","Terminal","GitHub"}){
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,d(42),1);lp.setMargins(d(3),0,d(3),0);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,d(48),1);lp.setMargins(d(3),0,d(3),0);
             Button tab=button(t,t.equals(name),()->choose(t));pad(tab,3,3);tabs.addView(tab,lp);
         }
         refreshGitHub();
@@ -152,7 +214,7 @@ public final class MainActivity extends Activity {
         panel.addView(label("Select an account, read a repo, and choose what to share with the agent. Your token stays out of the prompt.",13,DIM,false));gap(panel,12);
         githubAdd=button("+ Add GitHub account",true,this::addGitHub);panel.addView(githubAdd);gap(panel,9);
         accountRows=column();panel.addView(accountRows);gap(panel,13);
-        panel.addView(label("REPOSITORY CONTEXT · READ ONLY",11,ACCENT,true));gap(panel,8);
+        panel.addView(label("REPOSITORY",11,ACCENT,true));gap(panel,8);
         githubRepo=field("owner/repository",true);panel.addView(githubRepo);gap(panel,7);
         githubPath=field("File or folder path (blank = root)",true);panel.addView(githubPath);gap(panel,8);
         githubRead=button("Preview from GitHub",false,this::readGitHub);panel.addView(githubRead);gap(panel,8);
@@ -160,6 +222,63 @@ public final class MainActivity extends Activity {
         githubPreview=label("",12,INK,false);githubPreview.setTypeface(Typeface.MONOSPACE);
         githubPreview.setTextIsSelectable(true);githubPreview.setBackground(fill(CARD,STROKE,10));pad(githubPreview,10,9);
         githubStage=button("Review in Agent composer",true,this::stageGitHub);panel.addView(githubStage);gap(panel,9);panel.addView(githubPreview);gap(panel,13);
+        githubImport=button("Import workspace snapshot",false,this::importSnapshot);panel.addView(githubImport);gap(panel,8);
+        githubEdit=button("Edit file on a new branch",false,this::editRemote);panel.addView(githubEdit);gap(panel,8);
+        panel.addView(label("Publishing requires Contents write access. The agent cannot push changes.",12,DIM,false));
+    }
+    private interface RepoAction { Runnable run(GitHubWorkspace git)throws Exception; }
+    private void repoAction(String repo,RepoAction action){
+        String account=vault.active();
+        if(account.isEmpty()||githubBusy)return;
+        githubBusy=true;githubStatus.setText("Contacting GitHub…");refreshGitHub();
+        work.execute(()->{
+            Runnable finish;
+            try{finish=action.run(GitHubWorkspace.connect(repo,vault.get(account)));}
+            catch(Exception e){
+                String message=e instanceof GitHubAccess.UserError?e.getMessage():"Could not complete the GitHub request.";
+                finish=()->githubStatus.setText(message);
+            }
+            final Runnable result=finish;
+            ui.post(()->{
+                if(destroyed)return;
+                githubBusy=false;refreshGitHub();result.run();
+            });
+        });
+    }
+    private void importSnapshot(){
+        String repo=githubRepo.getText().toString().trim();
+        new AlertDialog.Builder(this).setTitle("Import "+repo+"?")
+            .setMessage("Copy the default branch into a new folder in the agent workspace. The agent can read these files. Git history is excluded.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,v)->repoAction(repo,git->{
+                String folder=git.checkout(java.nio.file.Paths.get(engine.workspace()));
+                return ()->githubStatus.setText("Imported into workspace/"+folder);
+            })).show();
+    }
+    private void editRemote(){
+        String repo=githubRepo.getText().toString().trim(),path=githubPath.getText().toString().trim();
+        String account=vault.active();
+        repoAction(repo,git->{
+            GitHubWorkspace.Edit original=git.load(repo,path);
+            return ()->{
+                githubStatus.setText("Loaded "+path);
+                LinearLayout box=column();pad(box,18,8);
+                EditText editor=field("File contents",false),message=field("Commit message",true);
+                editor.setTypeface(Typeface.MONOSPACE);editor.setText(original.text);editor.setMaxLines(10);
+                box.addView(editor);gap(box,8);box.addView(message);
+                new AlertDialog.Builder(this).setTitle("Edit "+path).setView(box)
+                    .setNegativeButton("Cancel",null).setPositiveButton("Review",(dialog,v)->{
+                        String updated=editor.getText().toString(),summary=message.getText().toString().trim();
+                        new AlertDialog.Builder(this).setTitle("Publish to a new branch?")
+                            .setMessage("@"+account+" • "+repo+"/"+path+"\n"+summary+"\n\n"+updated)
+                            .setNegativeButton("Cancel",null).setPositiveButton("Commit and push",(d,w)->{
+                                if(account.equals(vault.active()))repoAction(repo,target->{
+                                    String branch=target.publish(original,updated,summary);
+                                    return ()->githubStatus.setText("Committed to "+repo+" • "+branch);
+                                });
+                            }).show();
+                    }).show();
+            };
+        });
     }
     private void refreshGitHub(){
         if(accountRows==null)return;
@@ -169,7 +288,7 @@ public final class MainActivity extends Activity {
             LinearLayout r=row();
             Button use=button("@"+name+(selected.equals(name)?"  ·  Active":""),selected.equals(name),()->{
                 if(githubBusy||!vault.select(name))return;
-                clearGitHub();githubStatus.setText("Read-only requests use @"+name+".");refreshGitHub();
+                clearGitHub();githubStatus.setText("Active account • @"+name+".");refreshGitHub();
             });
             use.setSingleLine(true);use.setEllipsize(android.text.TextUtils.TruncateAt.END);use.setEnabled(!githubBusy);
             r.addView(use,new LinearLayout.LayoutParams(0,-2,1));
@@ -183,6 +302,8 @@ public final class MainActivity extends Activity {
                 }).show());
             remove.setEnabled(!githubBusy);r.addView(remove);accountRows.addView(r);gap(accountRows,5);
         }
+        githubImport.setEnabled(engine!=null&&!githubBusy&&!selected.isEmpty());
+        githubEdit.setEnabled(!githubBusy&&!selected.isEmpty());
         githubAdd.setEnabled(!githubBusy);
         githubRead.setEnabled(!githubBusy&&!selected.isEmpty());
         githubStage.setEnabled(!githubBusy&&!stagedGitHub.isEmpty()&&selected.equals(stagedFor));
@@ -197,7 +318,7 @@ public final class MainActivity extends Activity {
         secret.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         secret.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         fields.addView(secret);gap(fields,8);
-        fields.addView(label("Select only the repositories you need. Token permission: Contents → Read-only.",12,DIM,false));
+        fields.addView(label("Select only the repositories you need. Use Contents read-only for imports. Grant write only for branch publishing.",12,DIM,false));
         AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Save a GitHub account")
             .setView(fields).setNegativeButton("Cancel",null).setPositiveButton("Verify and save",null).create();
         dialog.setOnDismissListener(x->secret.setText(""));
@@ -264,10 +385,11 @@ public final class MainActivity extends Activity {
     }
 
     private boolean supported(){
-        return Build.VERSION.SDK_INT==28 && Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a");
+        return (Build.VERSION.SDK_INT==28 || (engine!=null&&engine.bundled())) && Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a");
     }
     private void updateButtons(){
         boolean ready=engine!=null&&engine.installed(), open=child!=null&&child.isAlive();
+        download.setVisibility(engine!=null&&engine.bundled()?View.GONE:View.VISIBLE);
         download.setEnabled(supported()&&!installing&&!starting&&!open);
         download.setText(installing?"Installing…":ready?"Reinstall official engine":"Install official engine");
         login.setEnabled(supported()&&ready&&!starting&&!open&&!installing);
@@ -278,7 +400,7 @@ public final class MainActivity extends Activity {
         stopPrompt.setEnabled(acp!=null&&busy);
         openBrowser.setEnabled(browserUrl!=null&&"login".equals(mode));
         enter.setEnabled(open&&("shell".equals(mode)||"login".equals(mode)));
-        if(!supported()&&status!=null)status.setText("ENGINE PREVIEW REQUIRES ARM64 ANDROID 9");
+        if(!supported()&&status!=null)status.setText("Use Android 9 ARM64 or a build with the packaged engine.");
     }
     private void install(){
         if(!supported()||engine==null||installing)return;
@@ -315,6 +437,7 @@ public final class MainActivity extends Activity {
                 p=engine.open(signIn);
                 if(destroyed||generation!=ticket){p.destroy();return;}
                 child=p;
+                if(destroyed||generation!=ticket){p.destroy();if(child==p)child=null;return;}
                 final Process active=p;
                 if(signIn){
                     ui.post(()->{if(generation==ticket){starting=false;updateButtons();}});
@@ -327,7 +450,8 @@ public final class MainActivity extends Activity {
                 client=new AcpClient(active.getInputStream(),active.getOutputStream(),new AcpClient.Events(){
                     public void update(JSONObject u){ui.post(()->{if(!destroyed&&generation==ticket)updateChat(u);});}
                     public void permission(JSONObject d,AcpClient.Permission r){ui.post(()->{
-                        if(destroyed||generation!=ticket||reviewQueue.size()>=4){writes.execute(()->r.resolve(null));return;}
+                        if(destroyed)return;
+                        if(generation!=ticket||reviewQueue.size()>=4){writes.execute(()->r.resolve(null));return;}
                         reviewQueue.addLast(new Review(d,r));review();
                     });}
                     public void disconnected(String details){
@@ -337,7 +461,7 @@ public final class MainActivity extends Activity {
                 client.start(engine.workspace());
                 final AcpClient next=client;
                 ui.post(()->{
-                    if(destroyed||generation!=ticket){active.destroy();work.execute(next::close);return;}
+                    if(destroyed||generation!=ticket){active.destroy();if(!destroyed)work.execute(next::close);return;}
                     acp=next;starting=false;status.setText("LOCAL ACP CONNECTED");add("SYSTEM","Ready in your app-private workspace.");updateButtons();
                 });
             }catch(Exception e){
@@ -406,6 +530,7 @@ public final class MainActivity extends Activity {
     private void prompt(){
         AcpClient a=acp;if(a==null||busy)return;
         String text=GitHubAccess.redact(ask.getText().toString().trim());if(text.isEmpty())return;
+        if(text.length()>64000){ask.setError("Keep the prompt under 64,001 characters.");return;}
         ask.setText("");lastAgent=null;add("YOU",text);busy=true;updateButtons();
         int j=generation;
         writes.execute(()->a.prompt(text).whenComplete((ok,e)->ui.post(()->{
@@ -424,7 +549,13 @@ public final class MainActivity extends Activity {
         if("agent_message_chunk".equals(kind)){
             JSONObject bits=u.optJSONObject("content");if(bits==null||!"text".equals(bits.optString("type")))return;
             if(lastAgent==null)lastAgent=add("ANTIGRAVITY","");
-            if(lastAgent.length()<24000)lastAgent.append(plain(bits.optString("text"),3500));
+            String chunk=plain(bits.optString("text"),Integer.MAX_VALUE);
+            for(int offset=0;offset<chunk.length();){
+                if(lastAgent.length()>=24000)lastAgent=add("ANTIGRAVITY  •  CONTINUED","");
+                int end=Math.min(chunk.length(),offset+24000-lastAgent.length());
+                lastAgent.append(chunk,offset,end);
+                offset=end;
+            }
             chatScroll.post(()->chatScroll.fullScroll(View.FOCUS_DOWN));
         }else if(kind.equals("tool_call")||kind.equals("tool_call_update")){
             lastAgent=null; add("TOOL · "+u.optString("status","pending"),u.optString("title",u.optString("toolCallId")));
@@ -483,7 +614,7 @@ public final class MainActivity extends Activity {
     private TextView add(String who,String text){
         LinearLayout card=column();pad(card,11,9);card.setBackground(fill(CARD,STROKE,10));
         card.addView(label(plain(who,64),11,ACCENT,true));gap(card,5);
-        TextView b=label(plain(text,8500),14,INK,false);b.setTextIsSelectable(true);card.addView(b);
+        TextView b=label(plain(text,64000),14,INK,false);b.setTextIsSelectable(true);card.addView(b);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=d(7);chatRows.addView(card,lp);
         while(chatRows.getChildCount()>45)chatRows.removeViewAt(0);
         chatScroll.post(()->chatScroll.fullScroll(View.FOCUS_DOWN));return b;
@@ -501,6 +632,6 @@ public final class MainActivity extends Activity {
         return x instanceof TimeoutException?"The local engine timed out. Check Terminal output.":x.getMessage()==null?fallback:plain(x.getMessage(),1050);
     }
     @Override protected void onDestroy(){
-        destroyed=true;stop("Closed");work.shutdownNow();writes.shutdown();super.onDestroy();
+        destroyed=true;stop("Closed");work.shutdown();writes.shutdown();super.onDestroy();
     }
 }

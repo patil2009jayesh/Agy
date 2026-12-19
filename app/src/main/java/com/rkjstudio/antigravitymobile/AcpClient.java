@@ -33,11 +33,15 @@ final class AcpClient implements AutoCloseable {
 
     JSONObject start(String cwd) throws Exception {
         JSONObject init=call("initialize",obj("protocolVersion",1,"clientCapabilities",obj(),
-            "clientInfo",obj("name","antigravity-mobile","title","Antigravity Mobile","version","0.3.0")))
+            "clientInfo",obj("name","antigravity-mobile","title","Antigravity Mobile","version","0.5.0")))
             .get(30,TimeUnit.SECONDS);
         if (init.optInt("protocolVersion",-1)!=1)
             throw new IOException("Antigravity returned an unsupported ACP protocol version.");
-        JSONObject created=call("session/new",obj("cwd",cwd,"mcpServers",new JSONArray())).get(45,TimeUnit.SECONDS);
+        JSONArray servers=ToolBridgeService.servers();
+        JSONObject params=obj("cwd",cwd,"mcpServers",servers);
+        if(servers.length()>0)params.put("_meta",obj("antigravity",
+            obj("eagerMcpServers",new JSONArray().put("android-device"))));
+        JSONObject created=call("session/new",params).get(45,TimeUnit.SECONDS);
         sessionId=created.optString("sessionId","");
         if (sessionId.isEmpty()) throw new IOException("Antigravity did not return a session id.");
         return init;
@@ -115,7 +119,7 @@ final class AcpClient implements AutoCloseable {
                     int code=error.optInt("code");
                     String label=error.optString("message","ACP request failed");
                     if(code==-32000||label.toLowerCase(java.util.Locale.ROOT).contains("auth")) {
-                        label+=". If login is required, sign in by running agy in your SSH Terminal first.";
+                        label+=". Sign in from Setup, then start the agent again.";
                     }
                     f.completeExceptionally(new IOException(label));
                 }

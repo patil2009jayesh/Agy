@@ -61,7 +61,9 @@ final class GitHubAccess {
             return body.length()==0?"(empty directory)":clean(body.toString());
         }
         if(!(answer instanceof JSONObject))throw new UserError("GitHub returned an unsupported response.");
-        JSONObject obj=(JSONObject)answer;
+        return decode((JSONObject)answer).replace(token,"[GitHub token removed]");
+    }
+    static String decode(JSONObject obj)throws Exception{
         int size=obj.optInt("size",-1);
         if(!"file".equals(obj.optString("type"))||!"base64".equals(obj.optString("encoding"))||size<0||size>LIMIT)
             throw new UserError("Choose a UTF-8 text file under 24 KB.");
@@ -71,7 +73,7 @@ final class GitHubAccess {
             String file=StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
             for(int i=0;i<file.length();i++)if(file.charAt(i)<32&&"\n\r\t".indexOf(file.charAt(i))<0)
                 throw new UserError("Binary files can’t be previewed.");
-            return clean(file).replace(token,"[GitHub token removed]");
+            return clean(file);
         }catch(java.nio.charset.CharacterCodingException|IllegalArgumentException ex){
             throw new UserError("Choose a UTF-8 text file.");
         }
@@ -80,6 +82,10 @@ final class GitHubAccess {
         return redact(s.replaceAll("[\\p{Cntrl}&&[^\\n\\r\\t]]|[\\u202A-\\u202E\\u2066-\\u2069]",""));
     }
     private static String request(String path,String token) throws Exception{
+        return exchange(path,token,"GET",null,196608);
+    }
+
+    static String exchange(String path,String token,String method,JSONObject payload,int limit) throws Exception{
         URL url=new URL(ORIGIN+path);
         if(!"https".equals(url.getProtocol())||!"api.github.com".equals(url.getHost())||url.getPort()!=-1||url.getUserInfo()!=null
             ||(!"/user".equals(path)&&!path.startsWith("/repos/")))throw new UserError("Invalid GitHub request.");
@@ -90,15 +96,24 @@ final class GitHubAccess {
         conn.setRequestProperty("X-GitHub-Api-Version","2022-11-28");
         conn.setRequestProperty("Authorization","Bearer "+token);
         try{
+            if(payload!=null){
+                conn.setRequestMethod(method);
+                conn.setRequestProperty("Content-Type","application/json");
+                conn.setDoOutput(true);
+                byte[] data=payload.toString().getBytes(StandardCharsets.UTF_8);
+                conn.setFixedLengthStreamingMode(data.length);
+                try(OutputStream out=conn.getOutputStream()){out.write(data);}
+            }
             int status=conn.getResponseCode();
             if(status==401)throw new UserError("GitHub rejected the token. It may have expired.");
             if(status==403||status==429)throw new UserError("GitHub refused access. Check token permissions, org approval, or rate limits.");
             if(status==404)throw new UserError("Repository or path not found, or this account doesn’t have access.");
-            if(status!=200)throw new UserError("GitHub returned HTTP "+status+". Redirects are not followed.");
+            if(status==409||status==422)throw new UserError("Branch or file changed. Refresh the preview before retrying.");
+            if(status!=200&&status!=201)throw new UserError("GitHub returned HTTP "+status+". Redirects are not followed.");
             try(InputStream in=conn.getInputStream();ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
                 byte[] buffer=new byte[4096];int n;
                 while((n=in.read(buffer))!=-1){
-                    if(bytes.size()+n>196608)throw new UserError("GitHub response too large. Try a smaller file or subdirectory.");
+                    if(bytes.size()+n>limit)throw new UserError("GitHub response too large. Try a smaller file or subdirectory.");
                     bytes.write(buffer,0,n);
                 }
                 return new String(bytes.toByteArray(),StandardCharsets.UTF_8);

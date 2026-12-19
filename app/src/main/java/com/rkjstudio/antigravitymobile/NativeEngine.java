@@ -20,16 +20,20 @@ final class NativeEngine {
     private static final long MAX_ARCHIVE=110L*1024*1024;
     private final File root,bin,home,workspace,engine;
     interface Status { void set(String message); }
-    NativeEngine(File dir) throws IOException {
+    private final boolean bundled;
+    NativeEngine(File dir,File packageBinary) throws IOException {
+        bundled=packageBinary!=null && packageBinary.isFile();
         root=new File(dir,"native-engine");bin=new File(root,"bin");
         home=new File(root,"home");workspace=new File(root,"workspace");
-        engine=new File(bin,"agy");
+        engine=bundled?packageBinary:new File(bin,"agy");
         for(File d:new File[]{root,bin,home,workspace,new File(root,"tmp")})
             if(!d.isDirectory()&&!d.mkdirs())throw new IOException("Cannot create app-private folders.");
     }
+    boolean bundled(){return bundled;}
     boolean installed(){return engine.isFile()&&engine.length()==SIZE&&engine.canExecute();}
 
     synchronized void install(Status status) throws Exception {
+        if(bundled)throw new IOException("Update the APK to replace the packaged runtime.");
         if(root.getUsableSpace()<460_000_000L)throw new IOException("Free at least 500 MB for the Android engine and download.");
         File archive=File.createTempFile("engine-",".download",root);
         File payload=File.createTempFile("agy-",".extract",bin);

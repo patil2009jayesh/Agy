@@ -2,9 +2,18 @@
 
 Independent native Android client for the official Antigravity CLI 1.6.1.
 
+## Download 0.5.1 for ARM64
+
+Both APKs include the official 1.6.1 engine. Choose the same app you installed for 0.5.0 to keep your data.
+
+- [Antigravity Mobile](builds/Antigravity-Mobile-Standalone-0.5.1.apk?raw=true) uses the original package name.
+- [Agy Preview](builds/Antigravity-Mobile-Standalone-0.5.1-preview.apk?raw=true) installs separately and keeps its own data.
+
+The signing key changed after 0.4.0. Use Agy Preview alongside 0.4.0 to keep the older install. [SHA-256 checksums](builds/SHA256SUMS)
+
 ## Build 0.5.1 for ARM64
 
-The 0.5.1 release here contains source and build scripts. The APKs under builds/ are earlier releases. The 0.5.0 APKs do not include the engine required on Android 10 and later.
+The 0.5.0 APKs do not include the engine required on Android 10 and later.
 
 For a personal build with an authorized copy of the official Android ARM64 executable, follow the SDK and signing instructions below and run
 

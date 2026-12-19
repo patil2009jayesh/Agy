@@ -244,11 +244,11 @@ public final class MainActivity extends Activity {
         locationState=toolRow(box,locationButton);
         screenState=toolRow(box,button("Open settings",false,()->new AlertDialog.Builder(this)
             .setTitle("Share screen text with Antigravity?")
-            .setMessage("Enable Antigravity screen reader in Accessibility. Tap Send + screen in the bubble or approve a read request to share the visible app’s text and controls with the AI model. Supported apps also allow one approved click, text entry, scroll or navigation at a time. Private information may be included. Disable the service in Settings at any time.")
+            .setMessage("Enable Antigravity screen reader in Accessibility. Choose Once or Live in the bubble or approve a read request to share the visible app’s text and controls with the AI model. Supported apps also allow one approved click, text entry, scroll or navigation at a time. Private information may be included. Disable the service in Settings at any time.")
             .setNegativeButton("Cancel",null).setPositiveButton("Open settings",(dialog,which)->
                 startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))).show()));
         gap(box,12);
-        box.addView(label("Start the bridge before starting the agent. Use Send + screen to share visible text. UI actions require review.",12,DIM,false));
+        box.addView(label("Start the bridge before starting the agent. Live shares one window for one turn, up to 60 seconds. UI actions require review.",12,DIM,false));
     }
     private boolean granted(String name){
         return checkSelfPermission(name)==android.content.pm.PackageManager.PERMISSION_GRANTED;
@@ -301,7 +301,7 @@ public final class MainActivity extends Activity {
         LinearLayout setup=column();pad(setup,14,6);scroll.addView(setup);dashboard(setup);
 
         LinearLayout h=section(setup,"Local agent");
-        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 0.8.0",12,ACCENT,true));gap(h,8);
+        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 0.8.1",12,ACCENT,true));gap(h,8);
         if(engine==null || !engine.bundled() || !supported()){h.addView(label(engineHelp(),13,DIM,false));gap(h,10);}
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,6);
         go=button("Start agent",true,this::startAgent);
@@ -411,6 +411,7 @@ public final class MainActivity extends Activity {
             return;
         }
         bubble=new FloatingChat(this,new FloatingChat.Host(){
+            public boolean hasTools(){return sessionTools&&ToolBridgeService.running()&&acp!=null;}
             public boolean submit(String text,String attachment){
                 String prompt=GitHubAccess.redact(text+attachment);
                 if(acp==null||busy||prompt.length()>64000)return false;
@@ -442,7 +443,7 @@ public final class MainActivity extends Activity {
 
     private void createExtras(LinearLayout setup){
         LinearLayout floating=section(setup,"Floating assistant");
-        floating.addView(label("Start the agent, then chat over other apps. Drag to move, tap to chat, hold for shortcuts.",13,DIM,false));
+        floating.addView(label("Drag to dock, tap to chat, hold for shortcuts. Live shares the current window with the model for one reply, up to 60 seconds. Tap Stop to end sharing.",13,DIM,false));
         gap(floating,8);bubbleToggle=button("Show bubble",true,this::toggleBubble);floating.addView(bubbleToggle);
         LinearLayout capture=section(setup,"Screen capture");
         capture.addView(label("Choose a save location and approve Android screen sharing. Video has no audio.",13,DIM,false));
@@ -788,7 +789,7 @@ public final class MainActivity extends Activity {
     private void startAgent(){
         if(ToolBridgeService.running()){launch(false,true);return;}
         new AlertDialog.Builder(this).setTitle("Connect Android tools?")
-            .setMessage("Start the local bridge for battery and Wi-Fi tools. Screen reading also requires Accessibility and approval for each request.")
+            .setMessage("Start the local bridge for battery and Wi-Fi tools. Screen text requires Accessibility and a one-time or live share.")
             .setNegativeButton("Agent only",(d,w)->launch(false,false))
             .setPositiveButton("Start with tools",(d,w)->{
                 bridgeToggle.performClick();
@@ -991,6 +992,7 @@ public final class MainActivity extends Activity {
     }
     private void cancelTurn(){
         AcpClient a=acp;if(a==null||!busy)return;
+        AntigravityAccessibilityService.stopSharing();
         writes.execute(()->{try{a.cancel();}catch(IOException ignored){}});
     }
     private void updateChat(JSONObject u){
@@ -1093,7 +1095,7 @@ public final class MainActivity extends Activity {
     }
     private TextView add(String who,String text){
         if(bubble!=null){
-            if(who.equals("YOU"))bubble.append("\nYou  ·  "+text+"\n\nAgy  ·  ");
+            if(who.equals("YOU"))bubble.message(text);
             if(who.equals("AGENT"))bubble.append(text+"\n");
         }
         boolean mine=who.equals("YOU");

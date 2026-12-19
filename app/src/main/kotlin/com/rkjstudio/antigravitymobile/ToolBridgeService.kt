@@ -42,7 +42,7 @@ class ToolBridgeService : Service() {
         val open = PendingIntent.getActivity(this, 82, packageManager.getLaunchIntentForPackage(packageName)!!,
             PendingIntent.FLAG_IMMUTABLE)
         startForeground(81, Notification.Builder(this, "tools").setContentTitle("Antigravity • Device tools")
-            .setSmallIcon(android.R.drawable.stat_notify_sync).setContentText("Loopback active • Screen reads require approval")
+            .setSmallIcon(android.R.drawable.stat_notify_sync).setContentText("Device tools on • Share screen text from Agy")
             .setOngoing(true).setContentIntent(open).addAction(Notification.Action.Builder(null, "Stop", stop).build()).build())
         val device = DeviceInfoProvider(applicationContext)
         val key = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) })
@@ -58,6 +58,7 @@ class ToolBridgeService : Service() {
                 else -> error("Unknown device tool")
             }
         }
+        local.liveRead={AntigravityAccessibilityService.liveRead()}
         local.action={name,args->
             if(!running()) JSONObject().put("error","bridge_stopped")
             else if(name=="open_app") AppIntents.launch(this,args.getString("package_name"))

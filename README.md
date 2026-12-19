@@ -1,18 +1,18 @@
-# Antigravity Mobile 0.8.0
+# Antigravity Mobile 0.8.1
 
 Independent ARM64 Android client for the official Antigravity CLI 1.6.1.
 
 ## ARM64 packages
 
-**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-0.8.0-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-0.8.0-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
+**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-0.8.1-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-0.8.1-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
 
-These 0.8.0 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
+These 0.8.1 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
 
 **Android 10 and newer** require a packaged build for the local agent. Do not update with the Android 9 APKs above. See the ARM64 instructions below to build with an authorized local engine.
 
 Update the same variant you installed previously. For 0.4.0 use Preview alongside the original installation because the signing certificate changed.
 
-## Shortcuts in 0.8.0
+## Shortcuts in 0.8.1
 
 - **Setup → Phone details** shows local battery temperature, network validation, ringer mode, media volume, power saver, display, RAM and storage. The compact readings refresh when you return to Setup. A plus beside battery means connected to power or full. A question mark beside a network means Android has not verified internet access.
 - **Setup → Open app** searches launcher entries by name or package, including when the agent is offline. This picker keeps the list on the phone.
@@ -24,12 +24,21 @@ Update the same variant you installed previously. For 0.4.0 use Preview alongsid
 ## Floating assistant
 
 1. Start the ACP agent in **Setup**. Select **Floating assistant → Show bubble** and grant Android's **Display over other apps** permission to this variant. Return to Agy. If Android still shows the permission list, select Agy and check the toggle.
-2. Switch apps. Drag the mint Agy button to position it, tap to chat or hold for shortcuts. **Hide** keeps the bubble. **Close** removes it and clears its local transcript. **Full** returns to the main Agent tab. The main chat keeps messages from both entry points.
-3. **Mic** opens the phone's speech recognizer, which may send speech to its provider. Review the draft before tapping Send. Keyboard dictation is an alternative.
-4. Tap **Screen** to enable **Send + screen**. Each tap on that send button collapses the panel, waits for the foreground app, then attaches its accessible text to your question. Keep that app visible until submission. This uses the Android accessibility service directly, even if the bridge is stopped. Tap **Screen** again or close the bubble to switch sharing off. Private messages can reach the model. Screenshots may include your bubble conversation. Protected screens may still block capture.
-5. Stopping the ACP session closes the bubble. It runs only while the existing session survives. Android may hide overlays on protected screens. The overlay does not start at boot.
+2. Switch to the app you want to use. Drag the floating button to either edge to dock it. Tap to chat or hold for shortcuts. The sparkle indicates ready, the terminal icon means working, and the chat icon means a reply is waiting. Use the header buttons to expand, minimize or dismiss. Dismiss clears the bubble transcript. The Agent tab keeps its own conversation.
+3. **Mic** opens the system recognizer for a draft. It may send speech to its provider. Review before sending.
+4. Choose a mode before sending. Leave the target app visible while the bubble collapses. Screen sharing requires Android Accessibility. Private messages, codes and other visible text can reach the model. Screenshots may include the bubble conversation.
 
-Device test checklist: deny permission, grant and return, switch apps, drag, send and cancel a message, dictate without sending, deny a screen request, approve one on a safe test screen, open Full, close and stop the agent.
+| Mode | What happens |
+| --- | --- |
+| Chat | Send your message without attaching screen content. |
+| Once | **Share once** attaches visible text from the foreground window. No running bridge is required. |
+| Live | Start the agent with device tools. **Share live** attaches the initial text and allows authenticated MCP read_screen calls in that same window without repeating the app's screen approval. The amber countdown shows how much time remains. |
+
+Live lasts one reply or 60 seconds, whichever comes first. Tap **Stop** to revoke further reads while the agent finishes. Sharing also ends on a window change, device lock, bridge shutdown or bubble dismissal. A dialog or new activity can change the window even inside one app. The app does not continuously record the screen. ACP can still show its own tool review. Direct HTTP screen requests, reads outside Live and UI actions keep their review flow. The overlay does not run at boot.
+
+### On-device test
+
+Use a non-sensitive note. Choose **Live**, ask “Call read_screen twice and compare the visible text”, then tap **Share live**. Confirm the timer is visible and the bubble returns when the reply ends. Repeat and tap Stop, change apps, or lock the phone. Check that a new read requires review. Test voice drafts, unread state, dragging and keyboard input in both orientations.
 
 ## Android tools and controls
 
@@ -45,7 +54,7 @@ Type **WhatsApp kholo**, **Open Gmail** or **Open** followed by an exact launche
 
 With the bridge running, ask the agent to use compose_message with channel whatsapp, whatsapp_business or email, a recipient and a body. Use an international phone number or an email address. This opens a draft. Check the recipient and tap Send in the destination app. The tool does not resolve address book names. On some Android builds the email client may ignore the body.
 
-Accessibility actions include click_node by unique exact label or its clickable parent, type_text in an empty focused field, swipe through available scroll actions, go_back and go_home. Targets include WhatsApp, WhatsApp Business, Gmail, YouTube, Keep, Google or Android Calculator, ColorOS Calculator, Oppo Calculator and ColorOS Notes. Each UI action and MCP screen read requires review. ACP may request its own permission. An active bubble can show that review over the current app. Check the screen before approving. Some sensitive labels and password fields block actions. These checks cannot identify every sensitive screen.
+Accessibility actions include click_node by unique exact label or its clickable parent, type_text in an empty focused field, swipe through available scroll actions, go_back and go_home. Targets include WhatsApp, WhatsApp Business, Gmail, YouTube, Keep, Google or Android Calculator, ColorOS Calculator, Oppo Calculator and ColorOS Notes. UI actions and MCP screen reads outside a live share require review. ACP may request its own permission. An active bubble can show that review over the current app. Check the screen before approving. Some sensitive labels and password fields block actions. These checks cannot identify every sensitive screen.
 
 For a smoke test, start the bridge and agent and ask for get_device_info. Open Google Calculator using open_app with com.google.android.calculator if installed. Try click_node for a digit. First deny and check that nothing happens, then try once with approval. Device tests are required for each manufacturer's UI.
 
@@ -59,7 +68,7 @@ For a smoke test, start the bridge and agent and ask for get_device_info. Open G
 
 The PTY relay is bundled for ARM64. It forwards keystrokes, window-size changes, and terminal output to a local xterm.js view. A working Android System WebView is required. The renderer has no web browsing or direct command-launch interface. The terminal uses only tools actually available to this app on Android.
 
-## Build 0.8.0 for ARM64
+## Build 0.8.1 for ARM64
 
 For a personal build with an authorized copy of the official Android ARM64 executable, follow the SDK and signing instructions below and run
 
@@ -71,7 +80,7 @@ Select the packaged APK matching your installed app. Updating in place requires 
 
 ## Android 17 ARM64
 
-For 0.8.0 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
+For 0.8.1 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
 
 ## Run on the phone
 
@@ -105,7 +114,7 @@ When starting the agent with the bridge stopped, choose **Start with tools** or 
 
 The agent uses the private bin directory for a bash command-name symlink to Android /system/bin/sh. Only basic shell syntax is supported. The app checks read/write access with a disposable workspace file and runs a fixed shell probe before starting the agent. The agent's sandbox can impose additional restrictions.
 
-The accessibility service requests window content only. Screen output is bounded to 300 visited nodes and depth 32, with individual text fields capped at 512 characters. UI chat responses are split into continuation cards. The visible history keeps the most recent 45 cards.
+The accessibility service requests window content only. Screen output is bounded to 300 visited nodes and depth 32, with individual text fields capped at 512 characters. UI chat responses are split into continuation cards. The visible history keeps the most recent 60 rows.
 
 ## GitHub
 

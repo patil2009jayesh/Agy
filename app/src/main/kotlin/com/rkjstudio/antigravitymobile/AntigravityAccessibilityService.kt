@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.os.SystemClock
+import android.os.PowerManager
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -19,15 +21,41 @@ import org.json.JSONObject
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
-// Events are never recorded. Only a local button can trigger traversal.
+// No event text is collected. Only the bubble can start a temporary share.
 class AntigravityAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile private var active: AntigravityAccessibilityService? = null
         @JvmStatic fun enabled() = active != null
-        fun cancel() { active?.pending?.complete(errorResult("cancelled")) }
+        fun cancel() {
+            stopSharing()
+            active?.pending?.complete(errorResult("cancelled"))
+        }
+        @JvmStatic fun stopSharing() {
+            active?.apply { turn?.stop();turn=null;indicator=null }
+        }
+        @JvmStatic fun secondsLeft():Int {
+            val service=active?:return 0
+            if(!service.visible())stopSharing()
+            return service.turn?.seconds(SystemClock.elapsedRealtime())?:0
+        }
+        // Only the authenticated MCP path can use a live turn. Direct HTTP reads still ask.
+        fun liveRead():JSONObject? {
+            val service=active?:return null
+            val ticket=service.turn?:return null
+            val result=CompletableFuture<JSONObject>()
+            service.ui.post {
+                if(result.isDone)return@post
+                val data=try{service.readShared(ticket)}catch(_:RuntimeException){errorResult("screen_unavailable")}
+                result.complete(data)
+            }
+            return try{result.get(3,TimeUnit.SECONDS)}catch(_:Exception){
+                result.cancel(false)
+                errorResult("screen_unavailable")
+            }
+        }
         private fun errorResult(code: String) = JSONObject().put("error", code)
         // Called only by the in-app bubble's explicit Send + screen gesture.
-        @JvmStatic fun bubbleText(): JSONObject {
+        @JvmStatic fun bubbleText(liveIndicator: android.view.View?): JSONObject {
             val service=active ?: return errorResult("accessibility_service_disabled")
             if(!service.unlocked())return errorResult("locked")
             val root=service.applicationRoot() ?: return errorResult("no_active_window")
@@ -35,7 +63,17 @@ class AntigravityAccessibilityService : AccessibilityService() {
                 val pkg=root.packageName.toString()
                 val text=service.snapshot(root,pkg).getString("screen_text")
                 if(text.isBlank())errorResult("no_visible_text")
-                else JSONObject().put("package_name",pkg).put("screen_text",text)
+                else {
+                    if(liveIndicator!=null){
+                        service.indicator=liveIndicator
+                        if(!service.visible() || root.windowId<0 || service.pending!=null){
+                            stopSharing()
+                            return errorResult("live_unavailable")
+                        }
+                        service.turn=ScreenTurn(pkg,root.windowId,SystemClock.elapsedRealtime())
+                    }
+                    JSONObject().put("package_name",pkg).put("screen_text",text)
+                }
             } finally { root.recycle() }
         }
 
@@ -49,17 +87,48 @@ class AntigravityAccessibilityService : AccessibilityService() {
         }
     }
 
+    @Volatile private var turn:ScreenTurn?=null
+    private var indicator:android.view.View?=null
+
+    private fun visible() = indicator?.isShown==true && indicator?.isAttachedToWindow==true &&
+        android.provider.Settings.canDrawOverlays(this) && ToolBridgeService.running() && unlocked()
+
+    private fun readShared(ticket:ScreenTurn):JSONObject {
+        if(active!==this || turn!==ticket || pending!=null)return errorResult("share_ended")
+        val root=applicationRoot() ?:run { stopSharing();return errorResult("no_active_window") }
+        try {
+            val pkg=root.packageName.toString()
+            if(!ticket.permits(pkg,root.windowId,SystemClock.elapsedRealtime(),visible())){
+                stopSharing()
+                return errorResult("share_ended")
+            }
+            return snapshot(root,pkg)
+        }finally{root.recycle()}
+    }
+
     private val ui = Handler(Looper.getMainLooper())
     private var pending: CompletableFuture<JSONObject>? = null
     override fun onServiceConnected() { active = this }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val ticket=turn?:return
+        if(event?.eventType!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)return
+        // On a window transition, check just the foreground identity. Do not traverse the tree.
+        try {
+            val root=applicationRoot()
+            try {
+                if(!ticket.permits(root?.packageName?.toString(),root?.windowId?:-1,
+                        SystemClock.elapsedRealtime(),visible()))stopSharing()
+            }finally{root?.recycle()}
+        }catch(_:RuntimeException){stopSharing()}
+    }
     override fun onInterrupt() { cancel() }
     override fun onUnbind(intent: Intent?): Boolean {
         if (active === this) { cancel(); active = null }
         return super.onUnbind(intent)
     }
 
-    private fun unlocked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
+    private fun unlocked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false &&
+        getSystemService(PowerManager::class.java)?.isInteractive == true
 
     // A chat overlay or IME can own accessibility focus during dismissal.
     // Only use a foreground application window. Never fall back to another app in the stack.

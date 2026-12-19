@@ -76,6 +76,24 @@ public final class TestToolBridge {
                         throw new AssertionError();
                 }else if(!name.equals("get_"+data.getString("name")))throw new AssertionError();
             }
+            var live=new ScreenTurn("notes",42,1000);
+            if(live.seconds(1000)!=60||!live.permits("notes",42,60999,true)
+                ||live.permits("notes",42,61000,true))throw new AssertionError("turn deadline");
+            for(int condition=0;condition<4;condition++){
+                var turn=new ScreenTurn("notes",42,1000);
+                if(condition==3)turn.stop();
+                if(turn.permits(condition==0?"other":"notes",condition==1?43:42,1200,condition!=2)
+                    ||turn.permits("notes",42,1300,true))throw new AssertionError("revocation "+condition);
+            }
+            server.setLiveRead(()->new JSONObject().put("screen_text","shared fixture"));
+            if(!rpc("tools/call","read_screen").getJSONObject("result").toString().contains("shared fixture"))
+                throw new AssertionError("missing live snapshot");
+            request("/api/screen",KEY,null,503);
+            request("/mcp","wrong","{}",403);
+            server.setLiveRead(()->null);
+            if(!rpc("tools/call","read_screen").getJSONObject("result").getBoolean("isError"))
+                throw new AssertionError("ended live share reused");
+            System.out.println("PASS: share deadline, stop, window/package/visibility revocation and MCP-only live routing");
             server.setAction((name,arguments)->new JSONObject().put("mock",name));
             var args1=new JSONObject().put("package_name","com.google.android.calculator").put("label","7");
             var command=new JSONObject().put("name","click_node").put("arguments",args1);

@@ -1,3 +1,3 @@
 <resources>
-    <string name="screen_disclosure">Shares visible text and controls with your Antigravity agent when you tap Send + screen or approve a read request. This may send private information to the model. For supported apps, you can approve one click, navigation, scroll or text entry per request.</string>
+    <string name="screen_disclosure">Shares visible text and controls with your Antigravity agent when you share once or start Live. Live allows repeat reads of one window for one reply, up to 60 seconds. This may send private information to the model. For supported apps, you can approve one click, navigation, scroll or text entry per request.</string>
 </resources>

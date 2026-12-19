@@ -171,7 +171,7 @@ public final class MainActivity extends Activity {
         createTools(setup);
         LinearLayout h=section(setup,"Local engine");
         h.addView(label("Antigravity CLI  "+NativeEngine.VERSION+"   •   ARM64",12,ACCENT,true));gap(h,10);
-        h.addView(label(engine!=null&&engine.bundled()?"Engine packaged in this APK. Sign in to start a session.":"Download 83 MB from Google. Keep 500 MB free, then sign in and start a session.",13,DIM,false));gap(h,14);
+        h.addView(label(engineHelp(),13,DIM,false));gap(h,14);
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,8);
         login=button("Sign in to Antigravity",false,()->openEngine(true));h.addView(login);gap(h,8);
         go=button("Start agent",false,()->openEngine(false));h.addView(go);gap(h,8);
@@ -384,12 +384,23 @@ public final class MainActivity extends Activity {
             }).show();
     }
 
+    private String engineHelp(){
+        if(engine==null)return "App storage unavailable.";
+        if(!Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a"))
+            return "The local engine requires a 64-bit ARM device.";
+        if(engine.bundled())return engine.installed()
+            ? "Engine included • Ready to sign in. No separate download needed."
+            : "Android could not prepare the packaged engine. Check available storage and reinstall the packaged APK.";
+        if(Build.VERSION.SDK_INT!=28)
+            return "Android "+Build.VERSION.RELEASE+" requires the APK with the engine included. Install the packaged ARM64 update for this app.";
+        return "Download 83 MB from Google. Keep 500 MB free, then sign in and start a session.";
+    }
     private boolean supported(){
         return (Build.VERSION.SDK_INT==28 || (engine!=null&&engine.bundled())) && Arrays.asList(Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a");
     }
     private void updateButtons(){
         boolean ready=engine!=null&&engine.installed(), open=child!=null&&child.isAlive();
-        download.setVisibility(engine!=null&&engine.bundled()?View.GONE:View.VISIBLE);
+        download.setVisibility(supported()&&engine!=null&&!engine.bundled()?View.VISIBLE:View.GONE);
         download.setEnabled(supported()&&!installing&&!starting&&!open);
         download.setText(installing?"Installing…":ready?"Reinstall official engine":"Install official engine");
         login.setEnabled(supported()&&ready&&!starting&&!open&&!installing);
@@ -400,7 +411,7 @@ public final class MainActivity extends Activity {
         stopPrompt.setEnabled(acp!=null&&busy);
         openBrowser.setEnabled(browserUrl!=null&&"login".equals(mode));
         enter.setEnabled(open&&("shell".equals(mode)||"login".equals(mode)));
-        if(!supported()&&status!=null)status.setText("Use Android 9 ARM64 or a build with the packaged engine.");
+        if(!supported()&&status!=null)status.setText("Local engine unavailable • See Setup");
     }
     private void install(){
         if(!supported()||engine==null||installing)return;

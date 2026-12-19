@@ -31,7 +31,7 @@ package_apk() {
     variant=(--rename-manifest-package com.rkjstudio.antigravitymobile.preview)
     suffix="-preview"
   fi
-  "$TOOLS/aapt2" link "${variant[@]}" -I "$PLATFORM" --manifest "$manifest" --version-code 5 --version-name 0.5.0 -o .build/unsigned.apk .build/res.zip
+  "$TOOLS/aapt2" link "${variant[@]}" -I "$PLATFORM" --manifest "$manifest" --version-code 6 --version-name 0.5.1 -o .build/unsigned.apk .build/res.zip
   for dex in .build/dex/classes*.dex; do zip -q -j .build/unsigned.apk "$dex";done
   if [[ -n "${AGY_ARM64_FILE:-}" ]]; then
     hash=$(sed -n 's/.*String ENGINE_HASH="\([0-9a-f]*\)";/\1/p' app/src/main/java/com/rkjstudio/antigravitymobile/NativeEngine.java)
@@ -47,9 +47,9 @@ package_apk() {
     if [[ -n "${AGM_SIGNING_KEY:-}" ]]; then echo 'Signing key missing.' >&2;exit 1;fi
     keytool -genkeypair -keystore "$KEY" -storetype PKCS12 -storepass "$PASS" -alias agm -keyalg RSA -keysize 3072 -validity 3650 -dname 'CN=Antigravity Mobile Standalone Preview,O=RKJ Studio' >/dev/null
   fi
-  "$TOOLS/apksigner" sign --ks "$KEY" --ks-type PKCS12 --ks-key-alias agm --ks-pass "pass:$PASS" --out .build/Antigravity-Mobile-Standalone-0.5.0${suffix}.apk .build/aligned.apk
-  "$TOOLS/apksigner" verify --verbose .build/Antigravity-Mobile-Standalone-0.5.0${suffix}.apk
-  "$TOOLS/aapt2" dump badging .build/Antigravity-Mobile-Standalone-0.5.0${suffix}.apk|grep -E '^(package|minSdkVersion|targetSdkVersion|launchable-activity|uses-permission)'
+  "$TOOLS/apksigner" sign --ks "$KEY" --ks-type PKCS12 --ks-key-alias agm --ks-pass "pass:$PASS" --out .build/Antigravity-Mobile-Standalone-0.5.1${suffix}.apk .build/aligned.apk
+  "$TOOLS/apksigner" verify --verbose .build/Antigravity-Mobile-Standalone-0.5.1${suffix}.apk
+  "$TOOLS/aapt2" dump badging .build/Antigravity-Mobile-Standalone-0.5.1${suffix}.apk|grep -E '^(package|minSdkVersion|targetSdkVersion|launchable-activity|uses-permission)'
 }
 case "${SIDE_BY_SIDE:-0}" in
   both) package_apk 0; package_apk 1 ;;

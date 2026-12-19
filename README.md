@@ -1,13 +1,27 @@
-# Antigravity Mobile 0.5.0
+# Antigravity Mobile 0.5.1
 
-Independent native Android client for the official Antigravity CLI 1.6.1. The primary target is the Oppo K1 running Android 9 ARM64. The builds directory retains 0.4.0 and contains two preview-signed APKs for 0.5.0.
+Independent native Android client for the official Antigravity CLI 1.6.1.
 
-**[Download Agy Preview](builds/Antigravity-Mobile-Standalone-0.5.0-preview.apk?raw=true)** for a separate install alongside 0.4.0. The [original package APK](builds/Antigravity-Mobile-Standalone-0.5.0.apk?raw=true) uses a different signing certificate from 0.4.0 and cannot update it in place. [SHA-256 checksums](builds/SHA256SUMS)
+## Build 0.5.1 for ARM64
+
+The 0.5.1 release here contains source and build scripts. The APKs under builds/ are earlier releases. The 0.5.0 APKs do not include the engine required on Android 10 and later.
+
+For a personal build with an authorized copy of the official Android ARM64 executable, follow the SDK and signing instructions below and run
+
+```sh
+AGY_ARM64_FILE=/path/to/antigravity SIDE_BY_SIDE=both ./scripts/build.sh
+```
+
+Select the packaged APK matching your installed app. Updating in place requires its original signing key.
+
+## Android 17 ARM64
+
+For 0.5.1 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
 
 ## Run on the phone
 
 1. Use **Agy Preview** (package `com.rkjstudio.antigravitymobile.preview`) for a separate install if you already have 0.4.0. It has separate storage and sign-in. Updating the original package in place requires its original signing key. Uninstalling clears app data.
-2. In **Setup**, install the official engine (83 MB download, keep 500 MB free) and sign in. Installation checks both the archive and extracted binary against pinned SHA-512 digests. The engine uses the app's private workspace with `agy acp --sandbox`.
+2. For the Android 9 download build, in **Setup**, install the official engine (83 MB download, keep 500 MB free) and sign in. Installation checks both the archive and extracted binary against pinned SHA-512 digests. The engine uses the app's private workspace with `agy acp --sandbox`.
 3. Start **Device tools** and wait for **Running**. Location is optional. Android 9 may also require the system location switch for SSID. Enable **Antigravity screen reader** or **Agy Preview screen reader** through **Open settings** only if you want screen sharing.
 4. Tap **Start agent**. Try “Use get_battery”, “Use get_wifi”, and “Use read_screen”. Switch to the desired screen before the approval appears. **Share once** allows one read of the same unlocked window. A changed window, denial or 20-second timeout prevents sharing. Some apps expose little or no accessible text. Password and editable nodes are skipped. Other visible information, including private messages and codes, can still reach the remote AI model. Treat screen content as untrusted.
 5. Stop the bridge in Setup or via its notification. Each bridge start rotates its credential. Restart the agent after changing bridge state. Only one app can own port 8765 at a time.

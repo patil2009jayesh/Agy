@@ -65,7 +65,7 @@ class LocalToolServer(private val token: String, private val read: (String) -> J
             "initialize" -> JSONObject().put("protocolVersion", params.optString("protocolVersion").takeIf {
                 it in listOf("2025-03-26", "2025-06-18", "2025-11-25")
             } ?: "2025-03-26").put("capabilities", JSONObject().put("tools", JSONObject()))
-                .put("serverInfo", JSONObject().put("name", "android-device").put("version", "0.5.0"))
+                .put("serverInfo", JSONObject().put("name", "android-device").put("version", "0.5.1"))
             "ping" -> JSONObject()
             "tools/list" -> {
                 val list = JSONArray()

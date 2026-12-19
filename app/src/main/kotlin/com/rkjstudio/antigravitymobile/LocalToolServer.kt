@@ -11,6 +11,11 @@ import java.security.MessageDigest
 
 class LocalToolServer(private val token: String, private val read: (String) -> JSONObject) :
     NanoHTTPD("127.0.0.1", 8765) {
+    @Volatile var discovery = "Waiting for MCP initialize"
+        private set
+
+    fun resetDiscovery() { discovery = "Waiting for MCP initialize" }
+
     private val tools = mapOf(
         "get_battery" to ("battery" to "Read battery percentage, charging, power source and temperature."),
         "get_wifi" to ("wifi" to "Read Wi-Fi connection, IP, signal, speed and permitted SSID."),
@@ -61,18 +66,23 @@ class LocalToolServer(private val token: String, private val read: (String) -> J
         fun invalid(code: Int, message: String) = response(Status.OK, reply.put("error",
             JSONObject().put("code", code).put("message", message)))
         val params = request.optJSONObject("params") ?: JSONObject()
+        when (request.optString("method")) {
+            "initialize" -> discovery = "MCP initialized • Waiting for tools/list"
+            "tools/list" -> discovery = "MCP • 3 tools listed"
+        }
         val result = when (request.optString("method")) {
             "initialize" -> JSONObject().put("protocolVersion", params.optString("protocolVersion").takeIf {
                 it in listOf("2025-03-26", "2025-06-18", "2025-11-25")
             } ?: "2025-03-26").put("capabilities", JSONObject().put("tools", JSONObject()))
-                .put("serverInfo", JSONObject().put("name", "android-device").put("version", "0.5.1"))
+                .put("serverInfo", JSONObject().put("name", "android-device").put("version", "0.6.0"))
             "ping" -> JSONObject()
             "tools/list" -> {
                 val list = JSONArray()
                 for ((name, tool) in tools) {
                     val schema = JSONObject().put("type", "object").put("properties", JSONObject())
                         .put("additionalProperties", false)
-                    list.put(JSONObject().put("name", name).put("description", tool.second).put("inputSchema", schema))
+                    list.put(JSONObject().put("_meta", JSONObject().put("antigravity/alwaysLoad", true))
+                        .put("name", name).put("description", tool.second).put("inputSchema", schema))
                 }
                 JSONObject().put("tools", list)
             }

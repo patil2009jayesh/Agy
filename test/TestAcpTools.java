@@ -10,6 +10,8 @@ public class TestAcpTools {
         field.setAccessible(true);
         if(ToolBridgeService.servers().length()!=0)throw new AssertionError();
         field.set(null,"test-only");
+        var http=ToolBridgeService.servers().getJSONObject(0);
+        if(!"http".equals(http.getString("type"))||!"test-only".equals(http.getJSONArray("headers").getJSONObject(0).getString("value")))throw new AssertionError();
         var response=new PipedOutputStream();
         var input=new PipedInputStream(response);
         var output=new PipedOutputStream();
@@ -20,7 +22,7 @@ public class TestAcpTools {
             public void disconnected(String detail){}
         })){
             var ready=CompletableFuture.runAsync(()->{
-                try{client.start("/workspace");}catch(Exception e){throw new CompletionException(e);}
+                try{client.start("/workspace","/lib/libdevicemcp.so",true);}catch(Exception e){throw new CompletionException(e);}
             });
             for(int i=0;i<2;i++){
                 var frame=new JSONObject(reader.readLine());
@@ -28,10 +30,11 @@ public class TestAcpTools {
                 if(i==1){
                     if(!frame.getString("method").equals("session/new"))throw new AssertionError();
                     var server=params.getJSONArray("mcpServers").getJSONObject(0);
-                    var header=server.getJSONArray("headers").getJSONObject(0);
-                    if(!server.getString("url").equals("http://127.0.0.1:8765/mcp")||
-                        !server.getString("type").equals("http")||!header.getString("name").equals("X-Agy-Token")||
-                        !header.getString("value").equals("test-only")||
+                    var env=server.getJSONArray("env").getJSONObject(0);
+                    if(!server.getString("command").equals("/lib/libdevicemcp.so")||
+                        server.has("type")||server.getJSONArray("args").length()!=0||
+                        !env.getString("name").equals("AGY_DEVICE_TOKEN")||!env.getString("value").equals("test-only")||
+                        !params.getJSONObject("_meta").getJSONObject("antigravity").getBoolean("forceAllToolsEager")||
                         !params.getJSONObject("_meta").getJSONObject("antigravity").getJSONArray("eagerMcpServers")
                             .getString(0).equals(server.getString("name")))throw new AssertionError();
                 }
@@ -41,7 +44,7 @@ public class TestAcpTools {
             }
             ready.get(3,TimeUnit.SECONDS);
             response.close();
-            System.out.println("PASS: ACP session/new attaches authenticated HTTP MCP only when enabled");
+            System.out.println("PASS: ACP session/new attaches authenticated stdio MCP, HTTP fallback available");
         }
     }
 }

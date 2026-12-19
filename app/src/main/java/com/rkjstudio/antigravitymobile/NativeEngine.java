@@ -107,6 +107,36 @@ final class NativeEngine {
 
     String workspace() { return workspace.getAbsolutePath(); }
 
+    // agy invokes "bash -c" by name even when SHELL is set. Provide the system
+    // shell for basic commands, without changing the agent's sandbox settings.
+    static void prepareShell(Path bin,Path systemShell)throws IOException{
+        Path alias=bin.resolve("bash");
+        if(!Files.exists(alias,LinkOption.NOFOLLOW_LINKS))Files.createSymbolicLink(alias,systemShell);
+        if(!Files.isSymbolicLink(alias)||!Files.readSymbolicLink(alias).equals(systemShell)||!Files.isExecutable(alias))
+            throw new IOException("Unexpected shell alias");
+    }
+
+    String checkWorkspace(){
+        String files="unavailable",shell="unavailable";
+        try{
+            Path probe=Files.createTempFile(workspace.toPath(),".agy-check-",".tmp");
+            try{
+                Files.write(probe,new byte[]{42});
+                if(Arrays.equals(Files.readAllBytes(probe),new byte[]{42}))files="read/write OK";
+            }finally{Files.deleteIfExists(probe);}
+        }catch(IOException e){files="check failed";}
+        try{
+            prepareShell(bin.toPath(),Paths.get("/system/bin/sh"));
+            ProcessBuilder check=new ProcessBuilder(new File(bin,"bash").getAbsolutePath(),"-c","pwd >/dev/null && ls -a . >/dev/null");
+            env(check);
+            Process proc=check.start();
+            if(proc.waitFor(3,java.util.concurrent.TimeUnit.SECONDS)&&proc.exitValue()==0)shell="Android sh OK";
+            else proc.destroy();
+        }catch(InterruptedException e){Thread.currentThread().interrupt();}
+        catch(IOException|RuntimeException ignored){}
+        return "App workspace: "+files+" • Shell: "+shell+" (basic commands only)";
+    }
+
     Process open(boolean login) throws Exception {
         if(!installed())throw new IOException("Install the Android engine first.");
         assertHash(engine,ENGINE_HASH);
@@ -116,13 +146,32 @@ final class NativeEngine {
         return b.start();
     }
 
-    Process shell() throws IOException {
-        // This manual, non-PTY console is not advertised or reachable as an ACP tool.
-        ProcessBuilder b=new ProcessBuilder("/system/bin/sh");
+    Process interactive(File relay,boolean cli,int cols,int rows)throws Exception{
+        if(!relay.canExecute())throw new IOException("ARM64 terminal helper unavailable.");
+        if(cli&&!installed())throw new IOException("Install the engine first.");
+        if(installed())assertHash(engine,ENGINE_HASH);
+        ProcessBuilder b=new ProcessBuilder(relay.getAbsolutePath(),Integer.toString(cols),
+            Integer.toString(rows),cli?engine.getAbsolutePath():"/system/bin/sh",cli?"--sandbox":"-i");
         env(b);
+        Map<String,String> vars=b.environment();
+        vars.put("TERM","xterm-256color");
+        vars.put("COLORTERM","truecolor");
+        vars.put("LANG","en_US.UTF-8");
+        if(cli){
+            try{prepareShell(bin.toPath(),Paths.get("/system/bin/sh"));}
+            catch(IOException ignored){/* Basic CLI conversation still works without bash. */}
+        }else if(bundled){
+            // Keep 'agy' available by name even when Android changes nativeLibraryDir on update.
+            Path tools=Files.createDirectories(root.toPath().resolve("terminal-bin"));
+            Path alias=tools.resolve("agy");
+            if(Files.isSymbolicLink(alias))Files.delete(alias);
+            Files.createSymbolicLink(alias,engine.toPath());
+            vars.put("PATH",tools+":"+vars.get("PATH"));
+        }
         b.redirectErrorStream(true);
         return b.start();
     }
+
     private void env(ProcessBuilder b) {
         b.directory(workspace);
         Map<String,String> e=b.environment();

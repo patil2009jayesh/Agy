@@ -33,6 +33,32 @@ public final class TestToolBridge {
             new JSONObject().put("error","accessibility_service_disabled"):new JSONObject().put("name",name));
         server.start(5000,true);
         try {
+            var pb=new ProcessBuilder(".build/tests/device-mcp");
+            pb.environment().put("AGY_DEVICE_TOKEN",KEY);
+            var process=pb.start();
+            try(var input=process.outputWriter();var output=process.inputReader()){
+                int id=0;
+                for(String method:new String[]{"initialize","notifications/initialized","tools/list","tools/call","tools/call","tools/call"}){
+                    var params=new JSONObject();
+                    if(method.equals("tools/call"))params.put("name",new String[]{"get_battery","get_wifi","read_screen"}[id-2]);
+                    var message=new JSONObject().put("method",method).put("jsonrpc","2.0").put("params",params);
+                    boolean notification=method.startsWith("notifications/");
+                    if(!notification)message.put("id",++id);
+                    input.write(message+"\n");input.flush();
+                    if(notification)continue;
+                    var reply=new JSONObject(output.readLine());
+                    if(reply.getInt("id")!=id)throw new AssertionError();
+                    var result=reply.getJSONObject("result");
+                    if(method.equals("tools/list")&&(result.getJSONArray("tools").length()!=3||
+                        !server.getDiscovery().contains("3 tools listed")))throw new AssertionError();
+                    if(method.equals("tools/call")){
+                        var data=new JSONObject(result.getJSONArray("content").getJSONObject(0).getString("text"));
+                        if(id==5?!data.getString("error").equals("accessibility_service_disabled"):
+                            !params.getString("name").equals("get_"+data.getString("name")))throw new AssertionError();
+                    }
+                }
+            }finally{process.destroy();}
+            System.out.println("PASS: stdio adapter → loopback MCP → GET for all three device routes");
             request("/api/battery","wrong",null,403);
             request("/mcp","wrong","{}",403);
             request("/api/screen",KEY,null,503);

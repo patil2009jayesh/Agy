@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="xterm.css">
+<link rel="stylesheet" href="terminal.css">
+</head>
+<body>
+<div id="display"></div>
+<div id="keys" role="toolbar" aria-label="Terminal keys">
+<button data-text="/model">/model</button><button data-text="/help">/help</button>
+<button data-hex="1b">Esc</button><button data-hex="09">Tab</button>
+<button data-hex="03">Ctrl C</button><button data-hex="04">Ctrl D</button>
+<button data-hex="0c">Ctrl L</button><button data-size="-1">A−</button><button data-size="1">A+</button>
+</div>
+<div id="arrows" role="toolbar" aria-label="Navigation">
+<button data-arrow="D" aria-label="Left">←</button><button data-arrow="A" aria-label="Up">↑</button>
+<button data-arrow="B" aria-label="Down">↓</button><button data-arrow="C" aria-label="Right">→</button>
+<button data-hex="7f" aria-label="Backspace">⌫</button><button data-hex="0d">Enter</button>
+</div>
+<script src="xterm.js"></script>
+<script src="addon-fit.js"></script>
+<script src="terminal.js"></script>
+</body></html>

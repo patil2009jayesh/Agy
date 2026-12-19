@@ -41,6 +41,10 @@ public final class MainActivity extends Activity {
     private boolean githubBusy;
     private LinearLayout root,content,tabs,home,chat,console,chatRows;
     private TextView status,output,lastAgent;
+    private LinearLayout logs;
+    private PtyView pty;
+    private Button cli,stopTerminal,logToggle;
+    private boolean showLogs;
     private Button download,login,go,kill,openBrowser,send,stopPrompt,manual,enter;
     private EditText ask,input;
     private ScrollView chatScroll,consoleScroll;
@@ -90,7 +94,9 @@ public final class MainActivity extends Activity {
         e.setBackground(fill(CARD,STROKE,10));return e;
     }
     private TextView bridgeState,locationState,screenState;
-    private Button bridgeToggle,locationButton;
+    private Button bridgeToggle,locationButton,transport;
+    private TextView mcpState;
+    private boolean useHttp,sessionTools;
     private final Runnable watchTools=new Runnable(){
         @Override public void run(){
             if(destroyed)return;
@@ -123,6 +129,11 @@ public final class MainActivity extends Activity {
             ui.postDelayed(this::refreshTools,300);
         });
         bridgeState=toolRow(box,bridgeToggle);
+        transport=button("Use HTTP",false,()->{
+            useHttp=!useHttp;
+            refreshTools();
+        });
+        mcpState=toolRow(box,transport);
         locationButton=button("Request",false,()->requestPermissions(new String[]{
             android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION},74));
         locationState=toolRow(box,locationButton);
@@ -142,6 +153,11 @@ public final class MainActivity extends Activity {
         bridgeState.setText(running?"Bridge  •  Running":"Bridge  •  Stopped");
         bridgeState.setTextColor(running?ACCENT:INK);
         bridgeToggle.setText(running?"Stop":"Start");
+        transport.setEnabled(acp==null&&!starting);
+        transport.setText(useHttp?"Use stdio":"Use HTTP");
+        String discovery=acp==null?"Start agent to connect":
+            !sessionTools?"Restart agent with tools":ToolBridgeService.discovery();
+        mcpState.setText((useHttp?"HTTP":"stdio")+" • "+discovery);
         locationState.setText(fine?"Location  •  Granted":"Location for Wi-Fi name");
         locationButton.setVisibility(fine?View.GONE:View.VISIBLE);
         screenState.setText("Accessibility\n"+(AntigravityAccessibilityService.enabled()?"Enabled":"Disabled"));
@@ -173,8 +189,8 @@ public final class MainActivity extends Activity {
         h.addView(label("Antigravity CLI  "+NativeEngine.VERSION+"   •   ARM64",12,ACCENT,true));gap(h,10);
         h.addView(label(engineHelp(),13,DIM,false));gap(h,14);
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,8);
-        login=button("Sign in to Antigravity",false,()->openEngine(true));h.addView(login);gap(h,8);
-        go=button("Start agent",false,()->openEngine(false));h.addView(go);gap(h,8);
+        login=button("Sign in to Antigravity",false,()->launch(true,false));h.addView(login);gap(h,8);
+        go=button("Start agent",false,this::startAgent);h.addView(go);gap(h,8);
         kill=button("Stop local process",false,()->stop("Stopped by you."));h.addView(kill);gap(h,13);
         chat=column();pad(chat,13,10);chatScroll=new ScrollView(this);chatScroll.setFillViewport(true);
         chatRows=column();chatScroll.addView(chatRows);chat.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -183,21 +199,52 @@ public final class MainActivity extends Activity {
         LinearLayout controls=row();stopPrompt=button("Cancel turn",false,this::cancelTurn);controls.addView(stopPrompt);
         controls.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));send=button("Send",true,this::prompt);controls.addView(send);chat.addView(controls);
 
-        console=column();pad(console,13,10);
-        LinearLayout head=row();manual=button("Open Android shell",false,this::openShell);head.addView(manual);
-        head.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
-        openBrowser=button("Open sign-in link",false,this::launchSignIn);head.addView(openBrowser);console.addView(head);gap(console,8);
+        console=column();pad(console,7,4);
+        LinearLayout head=row();
+        cli=button("Agy CLI",true,()->openTerminal(true));
+        manual=button("Shell",false,()->openTerminal(false));
+        stopTerminal=button("Stop",false,()->stop("Stopped by you."));
+        logToggle=button("Logs",false,()->displayLogs(!showLogs));
+        for(Button action:new Button[]{cli,manual,stopTerminal,logToggle}){
+            pad(action,3,3);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,d(44),1);
+            lp.setMargins(d(2),0,d(2),0);head.addView(action,lp);
+        }
+        console.addView(head);gap(console,6);
+        logs=column();console.addView(logs,new LinearLayout.LayoutParams(-1,0,1));
+        openBrowser=button("Open sign-in link",false,this::launchSignIn);logs.addView(openBrowser);gap(logs,6);
         consoleScroll=new ScrollView(this);consoleScroll.setBackground(fill(0xff0c1117,STROKE,10));
-        output=label("Local process output appears here.",12,ACCENT,false);output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);pad(output,10,9);
-        consoleScroll.addView(output);console.addView(consoleScroll,new LinearLayout.LayoutParams(-1,0,1));gap(console,8);
-        LinearLayout cmd=row();input=field("Shell input or one-time sign-in code",true);
-        cmd.addView(input,new LinearLayout.LayoutParams(0,-2,1));enter=button("Enter",true,this::inputLine);cmd.addView(enter);console.addView(cmd);
+        output=label("Sign-in and ACP logs appear here.",12,ACCENT,false);output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);pad(output,10,9);
+        consoleScroll.addView(output);logs.addView(consoleScroll,new LinearLayout.LayoutParams(-1,0,1));gap(logs,8);
+        LinearLayout cmd=row();input=field("One-time sign-in code",true);
+        cmd.addView(input,new LinearLayout.LayoutParams(0,-2,1));enter=button("Enter",true,this::inputLine);cmd.addView(enter);logs.addView(cmd);
         createGitHub();
+        for(View panel:new View[]{home,chat,accountPanel,console})content.addView(panel,new LinearLayout.LayoutParams(-1,-1));
         choose("Setup");
     }
+    private void displayLogs(boolean show){
+        if(!show&&pty==null){
+            try{
+                pty=new PtyView(this,this::updateButtons);
+                console.addView(pty,new LinearLayout.LayoutParams(-1,0,1));
+            }catch(RuntimeException e){
+                note("Update Android System WebView to use the interactive terminal.\n");
+                show=true;
+            }
+        }
+        showLogs=show;
+        logs.setVisibility(show?View.VISIBLE:View.GONE);
+        if(pty!=null)pty.setVisibility(show?View.GONE:View.VISIBLE);
+        logToggle.setText(show?"Console":"Logs");
+        updateButtons();
+    }
     private void choose(String name){
-        view=name;content.removeAllViews();
-        content.addView("Setup".equals(name)?home:"Agent".equals(name)?chat:"GitHub".equals(name)?accountPanel:console,new LinearLayout.LayoutParams(-1,-1));
+        view=name;
+        View selected="Setup".equals(name)?home:"Agent".equals(name)?chat:"GitHub".equals(name)?accountPanel:console;
+        for(int i=0;i<content.getChildCount();i++){
+            View panel=content.getChildAt(i);panel.setVisibility(panel==selected?View.VISIBLE:View.GONE);
+        }
+        if(selected==console)displayLogs("login".equals(mode)||showLogs);
         tabs.removeAllViews();
         for(String t:new String[]{"Setup","Agent","Terminal","GitHub"}){
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,d(48),1);lp.setMargins(d(3),0,d(3),0);
@@ -406,11 +453,14 @@ public final class MainActivity extends Activity {
         login.setEnabled(supported()&&ready&&!starting&&!open&&!installing);
         go.setEnabled(supported()&&ready&&!starting&&!open&&!installing);
         kill.setEnabled(starting||open);
-        manual.setEnabled(!starting&&!open&&!installing&&engine!=null);
+        boolean ttyReady=pty!=null&&pty.loaded()&&!starting&&!open&&!installing&&engine!=null;
+        manual.setEnabled(ttyReady);
+        cli.setEnabled(ttyReady&&supported()&&ready);
+        stopTerminal.setEnabled(starting||open);
         send.setEnabled(acp!=null&&!busy);
         stopPrompt.setEnabled(acp!=null&&busy);
         openBrowser.setEnabled(browserUrl!=null&&"login".equals(mode));
-        enter.setEnabled(open&&("shell".equals(mode)||"login".equals(mode)));
+        enter.setEnabled(open&&"login".equals(mode));
         if(!supported()&&status!=null)status.setText("Local engine unavailable • See Setup");
     }
     private void install(){
@@ -436,8 +486,30 @@ public final class MainActivity extends Activity {
     void stopFromNotice(){if(!destroyed)stop("Stopped from the notification.");}
     private void hideNotice(){RuntimeNotice.clear(this);stopService(new Intent(this,RuntimeNotice.class));}
 
-    private void openEngine(boolean signIn){
+    private void startAgent(){
+        if(ToolBridgeService.running()){launch(false,true);return;}
+        new AlertDialog.Builder(this).setTitle("Connect Android tools?")
+            .setMessage("Start the local bridge for battery and Wi-Fi tools. Screen reading also requires Accessibility and approval for each request.")
+            .setNegativeButton("Agent only",(d,w)->launch(false,false))
+            .setPositiveButton("Start with tools",(d,w)->{
+                bridgeToggle.performClick();
+                waitForBridge(generation,50);
+            }).show();
+    }
+    private void waitForBridge(int ticket,int remaining){
+        if(destroyed||ticket!=generation)return;
+        if(ToolBridgeService.running()){launch(false,true);return;}
+        if(remaining==0){status.setText("Bridge unavailable. Check port 8765 and retry.");return;}
+        ui.postDelayed(()->waitForBridge(ticket,remaining-1),100);
+    }
+    private void launch(boolean signIn,boolean withTools){
         if(!supported()||engine==null||!engine.installed()||starting||child!=null)return;
+        File adapter=new File(getApplicationInfo().nativeLibraryDir,"libdevicemcp.so");
+        final String command=withTools&&!useHttp?adapter.getAbsolutePath():null;
+        if(command!=null&&!adapter.canExecute()){
+            status.setText("stdio adapter unavailable. Select HTTP in Device tools.");return;
+        }
+        sessionTools=withTools;
         int ticket=++generation;starting=true;mode=signIn?"login":"agent";browserUrl=null;diagnostic="";
         note(signIn?"Starting official sign-in…\n":"Starting on-device ACP…\n");
         status.setText(signIn?"Starting sign-in…":"Starting local agent…");
@@ -445,6 +517,8 @@ public final class MainActivity extends Activity {
         work.execute(()->{
             Process p=null;AcpClient client=null;
             try{
+                String checks=signIn?"":engine.checkWorkspace();
+                if(destroyed||generation!=ticket)return;
                 p=engine.open(signIn);
                 if(destroyed||generation!=ticket){p.destroy();return;}
                 child=p;
@@ -469,11 +543,18 @@ public final class MainActivity extends Activity {
                         ui.post(()->{if(!destroyed&&generation==ticket&&!starting){stop("Agent disconnected.");add("AGENT",details);}});
                     }
                 });
-                client.start(engine.workspace());
+                client.start(engine.workspace(),command,withTools);
                 final AcpClient next=client;
                 ui.post(()->{
                     if(destroyed||generation!=ticket){active.destroy();if(!destroyed)work.execute(next::close);return;}
-                    acp=next;starting=false;status.setText("LOCAL ACP CONNECTED");add("SYSTEM","Ready in your app-private workspace.");updateButtons();
+                    acp=next;starting=false;status.setText("Local ACP connected");
+                    add("SYSTEM",checks+"\n"+(withTools?ToolBridgeService.discovery():"Agent only • Android tools off"));
+                    updateButtons();refreshTools();
+                    if(withTools)ui.postDelayed(()->{
+                        if(destroyed||generation!=ticket)return;
+                        String state=ToolBridgeService.discovery();
+                        add("DEVICE TOOLS",state+(state.contains("3 tools listed")?"":"\nIf tools stay missing, stop the agent and switch transport in Setup."));
+                    },5000);
                 });
             }catch(Exception e){
                 if(p!=null)p.destroy();
@@ -487,17 +568,36 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void openShell(){
-        if(engine==null||starting||child!=null)return;
-        int j=++generation;mode="shell";starting=true;updateButtons();
+    private void openTerminal(boolean agent){
+        if(engine==null||starting||child!=null||installing||pty==null||!pty.loaded())return;
+        if(agent&&(!supported()||!engine.installed()))return;
+        displayLogs(false);
+        int ticket=++generation;
+        starting=true;mode=agent?"cli":"shell";updateButtons();
+        status.setText(agent?"Starting interactive Agy…":"Opening Android shell…");
+        keepInForeground();
+        File relay=new File(getApplicationInfo().nativeLibraryDir,"libagypty.so");
         work.execute(()->{
+            Process p=null;
             try{
-                Process p=engine.shell();
-                if(destroyed||generation!=j){p.destroy();return;}
-                child=p;ui.post(()->{if(generation==j){starting=false;note("Android app-sandbox shell · no PTY.\n");updateButtons();}});
-                read(p.getInputStream(),j,false);
-                ui.post(()->{if(!destroyed&&generation==j)stop("Local shell closed.");});
-            }catch(IOException e){ui.post(()->{if(generation==j)stop(error(e,"Could not open shell."));});}
+                p=engine.interactive(relay,agent,pty.columns(),pty.lines());
+                final Process active=p;
+                if(destroyed||ticket!=generation)return;
+                ui.post(()->{
+                    if(destroyed||ticket!=generation){active.destroy();return;}
+                    child=active;starting=false;pty.begin(ticket,active);
+                    status.setText(agent?"Agy CLI   •   /model   /help":"Android sh   •   Private workspace");
+                    updateButtons();
+                });
+                pty.pump(ticket,p);
+                int code=p.waitFor();
+                ui.post(()->{if(!destroyed&&ticket==generation)stop("Terminal closed • Exit "+code);});
+            }catch(Exception failure){
+                ui.post(()->{if(!destroyed&&ticket==generation){
+                    stop("Terminal failed to start");
+                    note(error(failure,"Could not open an interactive terminal.")+"\n");displayLogs(true);
+                }});
+            }finally{if(p!=null&&p.isAlive())p.destroy();}
         });
     }
     private void read(InputStream input,int j,boolean detectLogin){
@@ -530,7 +630,7 @@ public final class MainActivity extends Activity {
     }
     private void inputLine(){
         Process p=child;
-        if(p==null||!("login".equals(mode)||"shell".equals(mode)))return;
+        if(p==null||!"login".equals(mode))return;
         String s=input.getText().toString();
         input.setText("");
         writes.execute(()->{try{
@@ -608,6 +708,7 @@ public final class MainActivity extends Activity {
     }
 
     private void stop(String message){
+        if(pty!=null)pty.end();
         ++generation;starting=false;busy=false;mode="";browserUrl=null;
         if(activeReview!=null)answer(activeReview,null);
         for(Review r:reviewQueue)answer(r,null);
@@ -643,6 +744,8 @@ public final class MainActivity extends Activity {
         return x instanceof TimeoutException?"The local engine timed out. Check Terminal output.":x.getMessage()==null?fallback:plain(x.getMessage(),1050);
     }
     @Override protected void onDestroy(){
-        destroyed=true;stop("Closed");work.shutdown();writes.shutdown();super.onDestroy();
+        destroyed=true;stop("Closed");
+        if(pty!=null){console.removeView(pty);pty.dispose();}
+        work.shutdown();writes.shutdown();super.onDestroy();
     }
 }

@@ -31,16 +31,22 @@ final class AcpClient implements AutoCloseable {
         t.start();
     }
 
-    JSONObject start(String cwd) throws Exception {
+    JSONObject start(String cwd, String adapter, boolean withTools) throws Exception {
         JSONObject init=call("initialize",obj("protocolVersion",1,"clientCapabilities",obj(),
-            "clientInfo",obj("name","antigravity-mobile","title","Antigravity Mobile","version","0.5.1")))
+            "clientInfo",obj("name","antigravity-mobile","title","Antigravity Mobile","version","0.6.0")))
             .get(30,TimeUnit.SECONDS);
         if (init.optInt("protocolVersion",-1)!=1)
             throw new IOException("Antigravity returned an unsupported ACP protocol version.");
-        JSONArray servers=ToolBridgeService.servers();
+        JSONArray servers=withTools?ToolBridgeService.servers(adapter):new JSONArray();
+        if(withTools && servers.length()==0)throw new IOException("Device bridge stopped. Restart it before starting the agent.");
+        if(withTools && adapter==null){
+            JSONObject capabilities=init.optJSONObject("agentCapabilities");
+            JSONObject mcp=capabilities==null?null:capabilities.optJSONObject("mcpCapabilities");
+            if(mcp!=null&&!mcp.optBoolean("http",false))throw new IOException("Agent does not support HTTP MCP. Select stdio in Setup.");
+        }
         JSONObject params=obj("cwd",cwd,"mcpServers",servers);
         if(servers.length()>0)params.put("_meta",obj("antigravity",
-            obj("eagerMcpServers",new JSONArray().put("android-device"))));
+            obj("forceAllToolsEager",true,"eagerMcpServers",new JSONArray().put("android_device"))));
         JSONObject created=call("session/new",params).get(45,TimeUnit.SECONDS);
         sessionId=created.optString("sessionId","");
         if (sessionId.isEmpty()) throw new IOException("Antigravity did not return a session id.");

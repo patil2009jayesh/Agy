@@ -12,11 +12,19 @@ import java.util.Base64
 class ToolBridgeService : Service() {
     companion object {
         @Volatile private var secret: String? = null
+        @Volatile private var active: LocalToolServer? = null
+        @JvmStatic fun discovery() = active?.discovery ?: "MCP • Bridge stopped"
         @JvmStatic fun running() = secret != null
-        @JvmStatic fun servers(): JSONArray {
+        @JvmStatic @JvmOverloads fun servers(command: String? = null): JSONArray {
             val key = secret ?: return JSONArray()
+            active?.resetDiscovery()
+            if (command != null) {
+                val env = JSONArray().put(JSONObject().put("name", "AGY_DEVICE_TOKEN").put("value", key))
+                return JSONArray().put(JSONObject().put("name", "android_device")
+                    .put("command", command).put("args", JSONArray()).put("env", env))
+            }
             val header = JSONObject().put("name", "X-Agy-Token").put("value", key)
-            return JSONArray().put(JSONObject().put("type", "http").put("name", "android-device")
+            return JSONArray().put(JSONObject().put("type", "http").put("name", "android_device")
                 .put("url", "http://127.0.0.1:8765/mcp").put("headers", JSONArray().put(header)))
         }
     }
@@ -48,6 +56,7 @@ class ToolBridgeService : Service() {
         }
         return try {
             local.start(5000, true)
+            active = local
             server = local
             secret = key
             START_STICKY
@@ -61,6 +70,7 @@ class ToolBridgeService : Service() {
 
     override fun onDestroy() {
         secret = null
+        active = null
         AntigravityAccessibilityService.cancel()
         server?.stop()
         stopForeground(STOP_FOREGROUND_REMOVE)

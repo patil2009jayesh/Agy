@@ -2,6 +2,8 @@
 
 A single sideload APK with its own native UI, private workspace, manual Android shell console and an on-device [Antigravity ACP](https://antigravity.google/docs/cli/acp/) client. No UserLAnd, Termux, SSH, Python daemon or localhost WebSocket. This independent preview is not a Google product.
 
+**[Download the signed v0.4.0 APK](https://github.com/patil2009jayesh/Agy/raw/refs/heads/main/builds/Antigravity-Mobile-Standalone-0.4.0.apk)** · [SHA-256](builds/SHA256SUMS)
+
 ## First run
 1. Install the APK on **64-bit Android 9 (API 28)**. The engine buttons stay disabled on other Android versions/ABIs in this preview. That's intentional: this path executes a verified native file from app-private storage using Android 9 behavior, not a workaround for newer Android code-execution restrictions.
 2. Tap **Install official engine**. The app downloads Google's own Android ARM64 package directly over HTTPS, verifies the pinned release SHA-512, extracts only the expected binary, then verifies the binary again. The download is about 83 MB; it expands to 268 MiB. Keep at least 500 MB free. The official engine is not bundled or redistributed in the APK or ZIP.

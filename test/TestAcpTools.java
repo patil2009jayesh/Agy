@@ -39,10 +39,20 @@ public class TestAcpTools {
                             .getString(0).equals(server.getString("name")))throw new AssertionError();
                 }
                 var result=i==0?new JSONObject().put("protocolVersion",1):new JSONObject().put("sessionId","sample");
+                if(i==1)result.put("configOptions",new org.json.JSONArray().put(new JSONObject()
+                    .put("id","model").put("options",new org.json.JSONArray().put(new JSONObject()
+                        .put("value","sample-id").put("name","Sample")))));
                 response.write((new JSONObject().put("id",frame.getInt("id")).put("result",result)+"\n").getBytes());
                 response.flush();
             }
             ready.get(3,TimeUnit.SECONDS);
+            if(!"Sample".equals(client.models().get("sample-id")))throw new AssertionError();
+            var select=client.selectModel("sample-id");
+            var change=new JSONObject(reader.readLine());
+            if(!"session/set_config_option".equals(change.getString("method"))||
+                !"sample-id".equals(change.getJSONObject("params").getString("value")))throw new AssertionError();
+            response.write((new JSONObject().put("id",change.getInt("id")).put("result",new JSONObject())+"\n").getBytes());
+            response.flush();select.get(3,TimeUnit.SECONDS);
             response.close();
             System.out.println("PASS: ACP session/new attaches authenticated stdio MCP, HTTP fallback available");
         }

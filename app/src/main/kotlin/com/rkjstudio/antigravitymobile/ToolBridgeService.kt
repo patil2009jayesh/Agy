@@ -54,6 +54,15 @@ class ToolBridgeService : Service() {
                 else -> error("Unknown device tool")
             }
         }
+        local.action={name,args->
+            if(name=="get_device_info"){
+                val ram=android.app.ActivityManager.MemoryInfo()
+                (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(ram)
+                JSONObject().put("model",android.os.Build.MODEL).put("android",android.os.Build.VERSION.RELEASE)
+                    .put("available_ram_bytes",ram.availMem).put("total_ram_bytes",ram.totalMem)
+                    .put("free_storage_bytes",filesDir.usableSpace).put("storage_bytes",filesDir.totalSpace)
+            }else AntigravityAccessibilityService.read(name,args)
+        }
         return try {
             local.start(5000, true)
             active = local

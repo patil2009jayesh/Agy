@@ -49,8 +49,8 @@ public final class TestToolBridge {
                     var reply=new JSONObject(output.readLine());
                     if(reply.getInt("id")!=id)throw new AssertionError();
                     var result=reply.getJSONObject("result");
-                    if(method.equals("tools/list")&&(result.getJSONArray("tools").length()!=3||
-                        !server.getDiscovery().contains("3 tools listed")))throw new AssertionError();
+                    if(method.equals("tools/list")&&(result.getJSONArray("tools").length()!=10||
+                        !server.getDiscovery().contains("10 tools listed")))throw new AssertionError();
                     if(method.equals("tools/call")){
                         var data=new JSONObject(result.getJSONArray("content").getJSONObject(0).getString("text"));
                         if(id==5?!data.getString("error").equals("accessibility_service_disabled"):
@@ -67,7 +67,7 @@ public final class TestToolBridge {
             request("/mcp",KEY,"{bad",400);
             rpc("initialize","").getJSONObject("result").getJSONObject("capabilities").getJSONObject("tools");
             request("/mcp",KEY,"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",202);
-            if(rpc("tools/list","").getJSONObject("result").getJSONArray("tools").length()!=3)throw new AssertionError();
+            if(rpc("tools/list","").getJSONObject("result").getJSONArray("tools").length()!=10)throw new AssertionError();
             for(String name:new String[]{"get_battery","get_wifi","read_screen"}){
                 var result=rpc("tools/call",name).getJSONObject("result");
                 var data=new JSONObject(result.getJSONArray("content").getJSONObject(0).getString("text"));
@@ -76,6 +76,18 @@ public final class TestToolBridge {
                         throw new AssertionError();
                 }else if(!name.equals("get_"+data.getString("name")))throw new AssertionError();
             }
+            server.setAction((name,arguments)->new JSONObject().put("mock",name));
+            var args1=new JSONObject().put("package_name","com.google.android.calculator").put("label","7");
+            var command=new JSONObject().put("name","click_node").put("arguments",args1);
+            var call=new JSONObject().put("jsonrpc","2.0").put("id",1).put("method","tools/call").put("params",command);
+            var result=request("/mcp",KEY,call.toString(),200).getJSONObject("result");
+            if(!result.toString().contains("click_node"))throw new AssertionError();
+            args1.put("package_name","com.android.settings");
+            request("/mcp",KEY,call.toString(),200).getJSONObject("error");
+            args1.put("package_name","com.google.android.calculator").put("label","bad\nlabel");
+            request("/mcp",KEY,call.toString(),200).getJSONObject("error");
+            request("/api/click_node",KEY,null,404);
+            System.out.println("PASS: mock action dispatch, package guard, invalid label and HTTP isolation");
             rpc("tools/call","other").getJSONObject("error");
             System.out.println("PASS: authenticated HTTP, MCP discovery, all routes and disabled screen");
         }finally{server.stop();}

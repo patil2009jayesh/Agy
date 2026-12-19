@@ -25,10 +25,10 @@ class AntigravityAccessibilityService : AccessibilityService() {
         @JvmStatic fun enabled() = active != null
         fun cancel() { active?.pending?.complete(errorResult("cancelled")) }
         private fun errorResult(code: String) = JSONObject().put("error", code)
-        fun read(): JSONObject {
+        fun read(action:String="read_screen",args:JSONObject=JSONObject()): JSONObject {
             val service = active ?: return errorResult("accessibility_service_disabled")
             val result = CompletableFuture<JSONObject>()
-            service.ui.post { service.request(result) }
+            service.ui.post { service.request(result,action,args) }
             return try { result.get(24, TimeUnit.SECONDS) }
             catch (_: Exception) { errorResult("approval_timeout") }
             finally { result.cancel(false) }
@@ -47,7 +47,7 @@ class AntigravityAccessibilityService : AccessibilityService() {
 
     private fun unlocked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
 
-    private fun request(result: CompletableFuture<JSONObject>) {
+    private fun request(result: CompletableFuture<JSONObject>,action:String,args:JSONObject) {
         if (result.isDone) return
         if (active !== this || !ToolBridgeService.running() || !unlocked() || pending != null) {
             result.complete(errorResult("screen_unavailable"))
@@ -61,6 +61,12 @@ class AntigravityAccessibilityService : AccessibilityService() {
             result.complete(errorResult("no_active_window"))
             return
         }
+        val reading=action=="read_screen"
+        if(!reading && (!DeviceActions.valid(action,args) ||
+            pkg != (if(action=="open_app")packageName else args.optString("package_name")))){
+            result.complete(errorResult("unsupported_target"))
+            return
+        }
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -70,7 +76,7 @@ class AntigravityAccessibilityService : AccessibilityService() {
         panel.addView(TextView(this).apply {
             setTextColor(-1)
             textSize = 16f
-            text = "Antigravity • Share visible text from $pkg once? It may be sent to the AI model."
+            text = if(reading)"Antigravity • Share visible text from $pkg once? It may be sent to the AI model." else "Agy • $action\n"+args.toString(2)
         })
         val actions = LinearLayout(this)
         pending = result
@@ -85,7 +91,7 @@ class AntigravityAccessibilityService : AccessibilityService() {
             setOnClickListener { result.complete(errorResult("declined")) }
         })
         actions.addView(Button(this).apply {
-            text = "Share once"
+            text = if(reading)"Share once" else "Allow once"
             filterTouchesWhenObscured = true
             isEnabled = false
             ui.postDelayed({ isEnabled = true }, 800)
@@ -96,7 +102,7 @@ class AntigravityAccessibilityService : AccessibilityService() {
                     if (current == null || !unlocked() || !ToolBridgeService.running() ||
                         current.windowId != id || current.packageName?.toString() != pkg) {
                         result.complete(errorResult("window_changed"))
-                    } else result.complete(snapshot(current, pkg))
+                    } else result.complete(if(reading)snapshot(current,pkg) else DeviceActions.execute(this@AntigravityAccessibilityService,current,action,args))
                 } catch (_: Exception) { result.complete(errorResult("screen_unavailable")) }
                 finally { current?.recycle() }
             }

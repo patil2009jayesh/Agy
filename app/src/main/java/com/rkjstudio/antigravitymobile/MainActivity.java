@@ -22,8 +22,8 @@ import java.util.regex.*;
 import org.json.*;
 
 public final class MainActivity extends Activity {
-    private static final int BG=0xff0c131a, CARD=0xff15212b, STROKE=0xff304350,
-        INK=0xffeaf0f6, DIM=0xffb2becb, ACCENT=0xff79e3c3, DEEP=0xff101e2c;
+    private static final int BG=0xff09121a, CARD=0xff12212d, STROKE=0xff304350,
+        INK=0xffeaf0f6, DIM=0xffb2becb, ACCENT=0xff82e8cc, DEEP=0xff101e2c;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService work=Executors.newCachedThreadPool();
     private final ExecutorService writes=Executors.newSingleThreadExecutor();
@@ -42,7 +42,31 @@ public final class MainActivity extends Activity {
     private LinearLayout root,content,tabs,home,chat,console,chatRows;
     private TextView status,output,lastAgent;
     private LinearLayout logs;
-    private PtyView pty;
+    private DebugPanel debugPanel;
+    private Uri captureUri;
+    private boolean movie;
+    private LinearLayout filesPanel;
+    private EditText editor;
+    private final class Slot {
+        PtyView screen;
+        volatile int ticket;
+        Process process;
+        boolean live;
+        boolean waiting;
+        void close(){
+            ticket++;live=false;waiting=false;
+            if(screen!=null)screen.end();
+            if(process!=null){process.destroy();process=null;}
+        }
+        void dispose(){
+            close();
+            if(screen!=null){console.removeView(screen);screen.dispose();}
+        }
+    }
+    private final Slot terminal=new Slot(),shell=new Slot();
+    private Slot selectedSlot=terminal;
+    private boolean hasTerminal(){return terminal.live||shell.live;}
+    private Button model;
     private Button cli,stopTerminal,logToggle;
     private boolean showLogs;
     private Button download,login,go,kill,openBrowser,send,stopPrompt,manual,enter;
@@ -139,11 +163,11 @@ public final class MainActivity extends Activity {
         locationState=toolRow(box,locationButton);
         screenState=toolRow(box,button("Open settings",false,()->new AlertDialog.Builder(this)
             .setTitle("Share screen text with Antigravity?")
-            .setMessage("Enable Antigravity screen reader in Accessibility. Each request asks before sharing the visible app’s text and controls with the AI model. Private information may be included. Disable the service in Settings at any time.")
+            .setMessage("Enable Antigravity screen reader in Accessibility. Each request asks before sharing the visible app’s text and controls with the AI model. Supported apps also allow one approved click, text entry, scroll or navigation at a time. Private information may be included. Disable the service in Settings at any time.")
             .setNegativeButton("Cancel",null).setPositiveButton("Open settings",(dialog,which)->
                 startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))).show()));
         gap(box,12);
-        box.addView(label("Start the bridge before starting the agent. Each screen read needs your approval.",12,DIM,false));
+        box.addView(label("Start the bridge before starting the agent. Screen reads and actions each require approval.",12,DIM,false));
     }
     private boolean granted(String name){
         return checkSelfPermission(name)==android.content.pm.PackageManager.PERMISSION_GRANTED;
@@ -162,10 +186,17 @@ public final class MainActivity extends Activity {
         locationButton.setVisibility(fine?View.GONE:View.VISIBLE);
         screenState.setText("Accessibility\n"+(AntigravityAccessibilityService.enabled()?"Enabled":"Disabled"));
     }
-    @Override protected void onResume(){super.onResume();watchTools.run();}
+    @Override protected void onResume(){super.onResume();watchTools.run();
+        boolean allowed=android.provider.Settings.canDrawOverlays(this);
+        if(bubble!=null&&!allowed)bubble.close();
+        if(overlayRequested){
+            overlayRequested=false;
+            if(allowed&&bubble==null&&acp!=null)toggleBubble();
+        }
+    }
     @Override protected void onPause(){ui.removeCallbacks(watchTools);super.onPause();}
     @Override public void onBackPressed(){
-        if((child!=null||starting||installing)&&moveTaskToBack(true))return;
+        if((child!=null||starting||installing||hasTerminal())&&moveTaskToBack(true))return;
         super.onBackPressed();
     }
     private void createUi(){
@@ -177,33 +208,37 @@ public final class MainActivity extends Activity {
         });
         setContentView(root);
         LinearLayout top=column();pad(top,15,11);
-        top.addView(label("Antigravity Mobile",22,INK,true));
-        gap(top,6);status=label("On device   •   Android "+Build.VERSION.RELEASE+"   /   ARM64",12,DIM,false);top.addView(status);
+        LinearLayout brand=row();
+        brand.addView(label("Antigravity",21,INK,true),new LinearLayout.LayoutParams(0,-2,1));
+        TextView badge=label("ON DEVICE",10,ACCENT,true);pad(badge,10,6);
+        badge.setBackground(fill(0xff123631,0,16));brand.addView(badge);top.addView(brand);
+        gap(top,4);status=label("On device   •   Android "+Build.VERSION.RELEASE+"   /   ARM64",12,DIM,false);top.addView(status);
         root.addView(top);
-        tabs=row();pad(tabs,11,3);root.addView(tabs);
+        tabs=row();pad(tabs,6,7);
         content=column();root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         home=column();ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);home.addView(scroll,new LinearLayout.LayoutParams(-1,-1));
         LinearLayout setup=column();pad(setup,15,14);scroll.addView(setup);
-        createTools(setup);
+
         LinearLayout h=section(setup,"Local engine");
         h.addView(label("Antigravity CLI  "+NativeEngine.VERSION+"   •   ARM64",12,ACCENT,true));gap(h,10);
         h.addView(label(engineHelp(),13,DIM,false));gap(h,14);
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,8);
         login=button("Sign in to Antigravity",false,()->launch(true,false));h.addView(login);gap(h,8);
         go=button("Start agent",false,this::startAgent);h.addView(go);gap(h,8);
-        kill=button("Stop local process",false,()->stop("Stopped by you."));h.addView(kill);gap(h,13);
+        kill=button("Stop agent / sign-in",false,()->stop("Stopped by you."));h.addView(kill);gap(h,13);
+        createTools(setup);createExtras(setup);
         chat=column();pad(chat,13,10);chatScroll=new ScrollView(this);chatScroll.setFillViewport(true);
         chatRows=column();chatScroll.addView(chatRows);chat.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));
         add("WORKSPACE","Once signed in, start the on-device agent from Setup.");
         gap(chat,8);ask=field("Ask Antigravity about this workspace",false);chat.addView(ask);gap(chat,7);
-        LinearLayout controls=row();stopPrompt=button("Cancel turn",false,this::cancelTurn);controls.addView(stopPrompt);
+        LinearLayout controls=row();model=button("Model",false,this::pickModel);controls.addView(model);controls.addView(new View(this),new LinearLayout.LayoutParams(d(6),1));stopPrompt=button("Cancel turn",false,this::cancelTurn);controls.addView(stopPrompt);
         controls.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));send=button("Send",true,this::prompt);controls.addView(send);chat.addView(controls);
 
         console=column();pad(console,7,4);
         LinearLayout head=row();
         cli=button("Agy CLI",true,()->openTerminal(true));
         manual=button("Shell",false,()->openTerminal(false));
-        stopTerminal=button("Stop",false,()->stop("Stopped by you."));
+        stopTerminal=button("Stop",false,()->stopSlot(selectedSlot,"Terminal stopped"));
         logToggle=button("Logs",false,()->displayLogs(!showLogs));
         for(Button action:new Button[]{cli,manual,stopTerminal,logToggle}){
             pad(action,3,3);
@@ -219,14 +254,19 @@ public final class MainActivity extends Activity {
         LinearLayout cmd=row();input=field("One-time sign-in code",true);
         cmd.addView(input,new LinearLayout.LayoutParams(0,-2,1));enter=button("Enter",true,this::inputLine);cmd.addView(enter);logs.addView(cmd);
         createGitHub();
-        for(View panel:new View[]{home,chat,accountPanel,console})content.addView(panel,new LinearLayout.LayoutParams(-1,-1));
+        for(View panel:new View[]{home,chat,accountPanel,console,filesPanel})content.addView(panel,new LinearLayout.LayoutParams(-1,-1));
+        root.addView(tabs);
         choose("Setup");
     }
     private void displayLogs(boolean show){
-        if(!show&&pty==null){
+        Slot slot=selectedSlot;
+        if(!show&&slot.screen==null){
             try{
-                pty=new PtyView(this,this::updateButtons);
-                console.addView(pty,new LinearLayout.LayoutParams(-1,0,1));
+                slot.screen=new PtyView(this,()->{
+                    updateButtons();
+                    if(slot.waiting&&selectedSlot==slot&&!showLogs){slot.waiting=false;openTerminal(slot==terminal);}
+                });
+                console.addView(slot.screen,new LinearLayout.LayoutParams(-1,0,1));
             }catch(RuntimeException e){
                 note("Update Android System WebView to use the interactive terminal.\n");
                 show=true;
@@ -234,24 +274,156 @@ public final class MainActivity extends Activity {
         }
         showLogs=show;
         logs.setVisibility(show?View.VISIBLE:View.GONE);
-        if(pty!=null)pty.setVisibility(show?View.GONE:View.VISIBLE);
+        for(Slot item:new Slot[]{terminal,shell})
+            if(item.screen!=null)item.screen.setVisibility(show||item!=slot?View.GONE:View.VISIBLE);
         logToggle.setText(show?"Console":"Logs");
         updateButtons();
     }
     private void choose(String name){
         view=name;
-        View selected="Setup".equals(name)?home:"Agent".equals(name)?chat:"GitHub".equals(name)?accountPanel:console;
+        View selected="Files".equals(name)?filesPanel:"Setup".equals(name)?home:"Agent".equals(name)?chat:"GitHub".equals(name)?accountPanel:console;
         for(int i=0;i<content.getChildCount();i++){
             View panel=content.getChildAt(i);panel.setVisibility(panel==selected?View.VISIBLE:View.GONE);
         }
         if(selected==console)displayLogs("login".equals(mode)||showLogs);
         tabs.removeAllViews();
-        for(String t:new String[]{"Setup","Agent","Terminal","GitHub"}){
+        for(String t:new String[]{"Agent","Terminal","Files","GitHub","Setup"}){
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,d(48),1);lp.setMargins(d(3),0,d(3),0);
-            Button tab=button(t,t.equals(name),()->choose(t));pad(tab,3,3);tabs.addView(tab,lp);
+            Button tab=button(t,t.equals(name),()->choose(t));tab.setTextSize(12);pad(tab,1,3);tabs.addView(tab,lp);
         }
         refreshGitHub();
         updateButtons();
+    }
+    private FloatingChat bubble,voiceOwner;
+    private Button bubbleToggle;
+    private boolean overlayRequested;
+    private void toggleBubble(){
+        if(bubble!=null){bubble.close();return;}
+        if(acp==null){Toast.makeText(this,"Start the agent first",Toast.LENGTH_SHORT).show();return;}
+        if(!android.provider.Settings.canDrawOverlays(this)){
+            new AlertDialog.Builder(this).setTitle("Show Agy over other apps?")
+                .setMessage("Allow display over other apps to use the draggable chat bubble. It shares your running agent session. Close the bubble or stop the agent to remove it.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Open settings",(d,w)->{
+                    overlayRequested=true;
+                    try{startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));}
+                    catch(ActivityNotFoundException e){overlayRequested=false;status.setText("Enable display over other apps in Android Settings.");}
+                }).show();
+            return;
+        }
+        bubble=new FloatingChat(this,new FloatingChat.Host(){
+            public boolean submit(String text){
+                if(acp==null||busy||text.length()>64000)return false;
+                submitPrompt(GitHubAccess.redact(text));return true;
+            }
+            public void cancel(){cancelTurn();}
+            public void dismissed(){bubble=null;voiceOwner=null;bubbleToggle.setText("Show bubble");}
+            public void expand(){
+                choose("Agent");
+                startActivity(new Intent(MainActivity.this,MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            }
+            public void voice(){
+                voiceOwner=bubble;
+                Intent speech=new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT,"Dictate a draft for Agy");
+                try{startActivityForResult(speech,95);}
+                catch(RuntimeException e){
+                    voiceOwner=null;
+                    Toast.makeText(MainActivity.this,"Voice input unavailable. Use keyboard dictation.",1).show();
+                    if(bubble!=null)bubble.open();
+                }
+            }
+        });
+        bubbleToggle.setText("Dismiss bubble");
+        bubble.state(busy,permissionDialog!=null);bubble.collapse();
+    }
+
+    private void createExtras(LinearLayout setup){
+        LinearLayout floating=section(setup,"Floating assistant");
+        floating.addView(label("Start the agent, then chat over other apps. Drag to move, tap to chat, hold for shortcuts.",13,DIM,false));
+        gap(floating,8);bubbleToggle=button("Show bubble",true,this::toggleBubble);floating.addView(bubbleToggle);
+        LinearLayout capture=section(setup,"Screen capture");
+        capture.addView(label("Choose a save location and approve Android screen sharing. Video has no audio.",13,DIM,false));
+        gap(capture,8);capture.addView(button("Save screenshot",false,()->capture(false)));
+        gap(capture,6);capture.addView(button("Record 30 seconds",false,()->capture(true)));
+        gap(capture,6);capture.addView(button("Stop capture",false,()->{
+            if(CaptureService.running)startService(new Intent(this,CaptureService.class).setAction("stop"));
+        }));
+        LinearLayout advanced=section(setup,"Shizuku  •  Optional");
+        TextView info=label("Read display size and density locally with ADB mode.",13,DIM,false);
+        advanced.addView(info);gap(advanced,8);
+        debugPanel=new DebugPanel(info);
+        advanced.addView(button("Check display",false,debugPanel::check));
+        filesPanel=column();pad(filesPanel,14,12);
+        filesPanel.addView(label("Text editor",20,INK,true));gap(filesPanel,5);
+        filesPanel.addView(label("UTF-8 • Open a file or start typing. Save creates a new copy.",12,DIM,false));gap(filesPanel,10);
+        editor=field("Write here…",false);editor.setTypeface(Typeface.MONOSPACE);
+        editor.setGravity(Gravity.TOP);editor.setMaxLines(Integer.MAX_VALUE);
+        filesPanel.addView(editor,new LinearLayout.LayoutParams(-1,0,1));gap(filesPanel,8);
+        LinearLayout actions=row();
+        actions.addView(button("Open file",false,()->{
+            Runnable pick=()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),83);
+            if(editor.length()==0)pick.run();
+            else new AlertDialog.Builder(this).setTitle("Replace editor contents?")
+                .setNegativeButton("Cancel",null).setPositiveButton("Choose file",(d,w)->pick.run()).show();
+        }));
+        actions.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
+        actions.addView(button("Save copy",true,()->savePicker("text/plain","note.txt",84)));
+        filesPanel.addView(actions);
+    }
+    private void savePicker(String mime,String name,int code){
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(mime)
+            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,name),code);
+    }
+    private void capture(boolean video){
+        if(CaptureService.running)return;
+        movie=video;
+        savePicker(video?"video/mp4":"image/png","Agy-"+System.currentTimeMillis()+(video?".mp4":".png"),81);
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==95){
+            FloatingChat owner=voiceOwner;voiceOwner=null;
+            if(owner!=null&&owner==bubble){
+                java.util.ArrayList<String> phrases=result==RESULT_OK&&data!=null?
+                    data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS):null;
+                if(phrases!=null&&!phrases.isEmpty())owner.dictate(phrases.get(0));
+                else owner.open();
+            }
+            return;
+        }
+        if(result!=RESULT_OK||data==null)return;
+        Uri uri=data.getData();
+        if(request==81&&uri!=null){
+            captureUri=uri;
+            startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager.class).createScreenCaptureIntent(),82);
+        }else if(request==82&&captureUri!=null){
+            startForegroundService(new Intent(this,CaptureService.class).setData(captureUri)
+                .putExtra("movie",movie).putExtra("grant",data));
+            captureUri=null;
+        }else if((request==83||request==84)&&uri!=null){
+            String initial=editor.getText().toString();
+            work.execute(()->{
+                try{
+                    if(request==83){
+                        try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                            byte[] block=new byte[8192];int n;
+                            while((n=in.read(block))!=-1){
+                                if(out.size()+n>512000)throw new IOException();
+                                out.write(block,0,n);
+                            }
+                            String value=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(out.toByteArray())).toString();
+                            if(value.indexOf(0)>=0)throw new IOException();
+                            ui.post(()->{if(!destroyed&&initial.contentEquals(editor.getText()))editor.setText(value);});
+                        }
+                    }else{
+                        try(OutputStream out=getContentResolver().openOutputStream(uri)){out.write(initial.getBytes(StandardCharsets.UTF_8));}
+                        ui.post(()->status.setText("File saved"));
+                    }
+                }catch(Exception e){ui.post(()->status.setText("File error • Choose UTF-8 text under 500 KB"));}
+            });
+        }
     }
     private void createGitHub(){
         accountPanel=column();
@@ -448,15 +620,25 @@ public final class MainActivity extends Activity {
     private void updateButtons(){
         boolean ready=engine!=null&&engine.installed(), open=child!=null&&child.isAlive();
         download.setVisibility(supported()&&engine!=null&&!engine.bundled()?View.VISIBLE:View.GONE);
-        download.setEnabled(supported()&&!installing&&!starting&&!open);
+        download.setEnabled(!hasTerminal()&&supported()&&!installing&&!starting&&!open);
         download.setText(installing?"Installing…":ready?"Reinstall official engine":"Install official engine");
-        login.setEnabled(supported()&&ready&&!starting&&!open&&!installing);
+        login.setEnabled(!hasTerminal()&&supported()&&ready&&!starting&&!open&&!installing);
         go.setEnabled(supported()&&ready&&!starting&&!open&&!installing);
         kill.setEnabled(starting||open);
-        boolean ttyReady=pty!=null&&pty.loaded()&&!starting&&!open&&!installing&&engine!=null;
+        boolean ttyReady=!installing&&engine!=null&&!"login".equals(mode);
         manual.setEnabled(ttyReady);
         cli.setEnabled(ttyReady&&supported()&&ready);
-        stopTerminal.setEnabled(starting||open);
+        cli.setText(terminal.live?"CLI •":"Agy CLI");
+        manual.setText(shell.live?"Shell •":"Shell");
+        for(Button btn:new Button[]{cli,manual}){
+            boolean active=!showLogs&&(btn==cli)==(selectedSlot==terminal);
+            btn.setBackground(fill(active?ACCENT:CARD,active?0:STROKE,12));
+            btn.setTextColor(active?DEEP:INK);
+        }
+        stopTerminal.setEnabled(!showLogs&&selectedSlot.live);
+        bubbleToggle.setEnabled(acp!=null);
+        if(bubble!=null)bubble.state(busy,permissionDialog!=null);
+        model.setEnabled(acp!=null&&!busy);
         send.setEnabled(acp!=null&&!busy);
         stopPrompt.setEnabled(acp!=null&&busy);
         openBrowser.setEnabled(browserUrl!=null&&"login".equals(mode));
@@ -483,8 +665,8 @@ public final class MainActivity extends Activity {
         try { startForegroundService(new Intent(this,RuntimeNotice.class)); }
         catch (RuntimeException e) { note("Android did not allow the foreground notification. Keep the app open.\n"); }
     }
-    void stopFromNotice(){if(!destroyed)stop("Stopped from the notification.");}
-    private void hideNotice(){RuntimeNotice.clear(this);stopService(new Intent(this,RuntimeNotice.class));}
+    void stopFromNotice(){if(!destroyed){terminal.close();shell.close();stop("All sessions stopped.");}}
+    private void hideNotice(){if(hasTerminal()||starting||child!=null)return;RuntimeNotice.clear(this);stopService(new Intent(this,RuntimeNotice.class));}
 
     private void startAgent(){
         if(ToolBridgeService.running()){launch(false,true);return;}
@@ -553,7 +735,7 @@ public final class MainActivity extends Activity {
                     if(withTools)ui.postDelayed(()->{
                         if(destroyed||generation!=ticket)return;
                         String state=ToolBridgeService.discovery();
-                        add("DEVICE TOOLS",state+(state.contains("3 tools listed")?"":"\nIf tools stay missing, stop the agent and switch transport in Setup."));
+                        add("DEVICE TOOLS",state+(state.contains("10 tools listed")?"":"\nIf tools stay missing, stop the agent and switch transport in Setup."));
                     },5000);
                 });
             }catch(Exception e){
@@ -568,33 +750,41 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void stopSlot(Slot slot,String message){
+        slot.close();hideNotice();
+        status.setText(acp!=null?"Local ACP connected":message);updateButtons();
+    }
     private void openTerminal(boolean agent){
-        if(engine==null||starting||child!=null||installing||pty==null||!pty.loaded())return;
+        if(engine==null||installing||"login".equals(mode))return;
         if(agent&&(!supported()||!engine.installed()))return;
+        Slot slot=agent?terminal:shell;
+        selectedSlot.waiting=false;selectedSlot=slot;
         displayLogs(false);
-        int ticket=++generation;
-        starting=true;mode=agent?"cli":"shell";updateButtons();
+        if(slot.live||slot.screen==null)return;
+        if(!slot.screen.loaded()){slot.waiting=true;return;}
+        int ticket=++slot.ticket;
+        slot.live=true;updateButtons();
         status.setText(agent?"Starting interactive Agy…":"Opening Android shell…");
         keepInForeground();
         File relay=new File(getApplicationInfo().nativeLibraryDir,"libagypty.so");
         work.execute(()->{
             Process p=null;
             try{
-                p=engine.interactive(relay,agent,pty.columns(),pty.lines());
+                p=engine.interactive(relay,agent,slot.screen.columns(),slot.screen.lines());
                 final Process active=p;
-                if(destroyed||ticket!=generation)return;
+                if(destroyed||ticket!=slot.ticket)return;
                 ui.post(()->{
-                    if(destroyed||ticket!=generation){active.destroy();return;}
-                    child=active;starting=false;pty.begin(ticket,active);
+                    if(destroyed||ticket!=slot.ticket){active.destroy();return;}
+                    slot.process=active;slot.screen.begin(ticket,active);
                     status.setText(agent?"Agy CLI   •   /model   /help":"Android sh   •   Private workspace");
                     updateButtons();
                 });
-                pty.pump(ticket,p);
+                slot.screen.pump(ticket,p);
                 int code=p.waitFor();
-                ui.post(()->{if(!destroyed&&ticket==generation)stop("Terminal closed • Exit "+code);});
+                ui.post(()->{if(!destroyed&&ticket==slot.ticket)stopSlot(slot,"Terminal closed • Exit "+code);});
             }catch(Exception failure){
-                ui.post(()->{if(!destroyed&&ticket==generation){
-                    stop("Terminal failed to start");
+                ui.post(()->{if(!destroyed&&ticket==slot.ticket){
+                    stopSlot(slot,"Terminal failed to start");
                     note(error(failure,"Could not open an interactive terminal.")+"\n");displayLogs(true);
                 }});
             }finally{if(p!=null&&p.isAlive())p.destroy();}
@@ -638,11 +828,32 @@ public final class MainActivity extends Activity {
         }catch(IOException ignored){}});
     }
 
+    private void pickModel(){
+        AcpClient client=acp;
+        if(client==null||busy)return;
+        java.util.Map<String,String> choices=client.models();
+        if(choices.isEmpty()){add("MODEL","No ACP models advertised. Use Terminal → Agy CLI → /model for the CLI session.");return;}
+        String[] ids=choices.keySet().toArray(new String[0]);
+        String[] labels=choices.values().toArray(new String[0]);
+        new AlertDialog.Builder(this).setTitle("Choose agent model").setItems(labels,(d,i)->{
+            if(client!=acp||busy)return;
+            busy=true;updateButtons();
+            writes.execute(()->client.selectModel(ids[i]).whenComplete((result,e)->ui.post(()->{
+                if(destroyed||acp!=client)return;
+                busy=false;updateButtons();add("MODEL",e==null?labels[i]:error(e,"Model switch failed"));
+            })));
+        }).show();
+    }
+
     private void prompt(){
         AcpClient a=acp;if(a==null||busy)return;
         String text=GitHubAccess.redact(ask.getText().toString().trim());if(text.isEmpty())return;
         if(text.length()>64000){ask.setError("Keep the prompt under 64,001 characters.");return;}
-        ask.setText("");lastAgent=null;add("YOU",text);busy=true;updateButtons();
+        ask.setText("");submitPrompt(text);
+    }
+    private void submitPrompt(String text){
+        AcpClient a=acp;if(a==null||busy)return;
+        lastAgent=null;add("YOU",text);busy=true;updateButtons();
         int j=generation;
         writes.execute(()->a.prompt(text).whenComplete((ok,e)->ui.post(()->{
             if(destroyed||generation!=j)return;
@@ -661,6 +872,7 @@ public final class MainActivity extends Activity {
             JSONObject bits=u.optJSONObject("content");if(bits==null||!"text".equals(bits.optString("type")))return;
             if(lastAgent==null)lastAgent=add("ANTIGRAVITY","");
             String chunk=plain(bits.optString("text"),Integer.MAX_VALUE);
+            if(bubble!=null)bubble.append(chunk);
             for(int offset=0;offset<chunk.length();){
                 if(lastAgent.length()>=24000)lastAgent=add("ANTIGRAVITY  •  CONTINUED","");
                 int end=Math.min(chunk.length(),offset+24000-lastAgent.length());
@@ -703,12 +915,15 @@ public final class MainActivity extends Activity {
             .setNegativeButton("Deny",(dlg,v)->answer(item,deny));
         if(safePreview&&allow!=null&&!allow.isEmpty())b.setPositiveButton("Allow once",(dlg,v)->answer(item,allow));
         permissionDialog=b.create();
-        permissionDialog.setOnDismissListener(d->{answer(item,null);activeReview=null;permissionDialog=null;ui.post(this::review);});
+        permissionDialog.setOnDismissListener(d->{answer(item,null);activeReview=null;permissionDialog=null;if(bubble!=null)bubble.state(busy,false);ui.post(this::review);});
         permissionDialog.show();
+        if(bubble!=null)bubble.state(busy,true);
     }
 
     private void stop(String message){
-        if(pty!=null)pty.end();
+        overlayRequested=false;
+        if(bubble!=null)bubble.close();
+
         ++generation;starting=false;busy=false;mode="";browserUrl=null;
         if(activeReview!=null)answer(activeReview,null);
         for(Review r:reviewQueue)answer(r,null);
@@ -724,9 +939,22 @@ public final class MainActivity extends Activity {
         output.setText(consoleBuffer.toString());consoleScroll.post(()->consoleScroll.fullScroll(View.FOCUS_DOWN));
     }
     private TextView add(String who,String text){
+        if(bubble!=null){
+            if(who.equals("YOU"))bubble.append("\nYou  ·  "+text+"\n\nAgy  ·  ");
+            if(who.equals("AGENT"))bubble.append(text+"\n");
+        }
         LinearLayout card=column();pad(card,11,9);card.setBackground(fill(CARD,STROKE,10));
-        card.addView(label(plain(who,64),11,ACCENT,true));gap(card,5);
+        LinearLayout heading=row();
+        heading.addView(label(plain(who,64),11,ACCENT,true),new LinearLayout.LayoutParams(0,-2,1));
+        card.addView(heading);gap(card,5);
         TextView b=label(plain(text,64000),14,INK,false);b.setTextIsSelectable(true);card.addView(b);
+        if(who.startsWith("ANTIGRAVITY")||who.equals("YOU")){
+            TextView copy=label("Copy",12,DIM,true);pad(copy,10,6);heading.addView(copy);
+            copy.setOnClickListener(v->{
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Agy",b.getText()));
+                copy.setText("Copied");copy.postDelayed(()->copy.setText("Copy"),1500);
+            });
+        }
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=d(7);chatRows.addView(card,lp);
         while(chatRows.getChildCount()>45)chatRows.removeViewAt(0);
         chatScroll.post(()->chatScroll.fullScroll(View.FOCUS_DOWN));return b;
@@ -744,8 +972,8 @@ public final class MainActivity extends Activity {
         return x instanceof TimeoutException?"The local engine timed out. Check Terminal output.":x.getMessage()==null?fallback:plain(x.getMessage(),1050);
     }
     @Override protected void onDestroy(){
-        destroyed=true;stop("Closed");
-        if(pty!=null){console.removeView(pty);pty.dispose();}
+        destroyed=true;terminal.dispose();shell.dispose();debugPanel.close();stop("Closed");
+
         work.shutdown();writes.shutdown();super.onDestroy();
     }
 }

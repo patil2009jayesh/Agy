@@ -33,7 +33,7 @@ final class AcpClient implements AutoCloseable {
 
     JSONObject start(String cwd, String adapter, boolean withTools) throws Exception {
         JSONObject init=call("initialize",obj("protocolVersion",1,"clientCapabilities",obj(),
-            "clientInfo",obj("name","antigravity-mobile","title","Antigravity Mobile","version","0.6.0")))
+            "clientInfo",obj("name","antigravity-mobile","title","Antigravity Mobile","version","0.7.1")))
             .get(30,TimeUnit.SECONDS);
         if (init.optInt("protocolVersion",-1)!=1)
             throw new IOException("Antigravity returned an unsupported ACP protocol version.");
@@ -50,7 +50,38 @@ final class AcpClient implements AutoCloseable {
         JSONObject created=call("session/new",params).get(45,TimeUnit.SECONDS);
         sessionId=created.optString("sessionId","");
         if (sessionId.isEmpty()) throw new IOException("Antigravity did not return a session id.");
+        JSONObject models=created.optJSONObject("models");
+        if(models!=null)modelOptions=models.optJSONArray("availableModels");
+        JSONArray configs=created.optJSONArray("configOptions");
+        if(configs!=null)for(int i=0;i<configs.length();i++){
+            JSONObject c=configs.optJSONObject(i);
+            if(c!=null&&("model".equals(c.optString("category"))||"model".equals(c.optString("id")))&&c.optJSONArray("options")!=null){
+                modelKey=c.optString("id");modelOptions=c.optJSONArray("options");break;
+            }
+        }
         return init;
+    }
+
+    private volatile JSONArray modelOptions;
+    private String modelKey;
+    java.util.Map<String,String> models(){
+        java.util.Map<String,String> choices=new java.util.LinkedHashMap<>();
+        collect(modelOptions,choices);
+        return choices;
+    }
+    private void collect(JSONArray items,java.util.Map<String,String> choices){
+        if(items==null)return;
+        for(int i=0;i<items.length();i++){
+            JSONObject item=items.optJSONObject(i);if(item==null)continue;
+            if(item.has("options")){collect(item.optJSONArray("options"),choices);continue;}
+            String id=item.optString(modelKey==null?"modelId":"value","");
+            if(!id.isEmpty())choices.put(id,item.optString("name",id));
+        }
+    }
+    CompletableFuture<JSONObject> selectModel(String id){
+        if(!models().containsKey(id))return failed("Unknown model");
+        return modelKey==null?call("session/set_model",obj("sessionId",sessionId,"modelId",id)):
+            call("session/set_config_option",obj("sessionId",sessionId,"configId",modelKey,"value",id));
     }
 
     CompletableFuture<JSONObject> prompt(String text) {

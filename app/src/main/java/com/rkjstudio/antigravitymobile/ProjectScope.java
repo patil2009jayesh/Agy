@@ -29,6 +29,11 @@ final class ProjectScope {
             JSONObject obj=locations.optJSONObject(i);
             if(obj==null||!inside(obj.optString("path","")))return false;
         }
+        JSONArray content=call.optJSONArray("content");
+        if(content!=null)for(int i=0;i<content.length();i++){
+            JSONObject part=content.optJSONObject(i);
+            if(part!=null&&"diff".equals(part.optString("type"))&&!inside(part.optString("path","")))return false;
+        }
         JSONObject input=call.optJSONObject("rawInput");
         if(input==null&&call.opt("rawInput") instanceof String){
             try{input=new JSONObject(call.optString("rawInput"));}

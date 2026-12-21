@@ -18,7 +18,14 @@ public class TestAcpTools {
         var reader=new BufferedReader(new InputStreamReader(new PipedInputStream(output,8192)));
         try(var client=new AcpClient(input,output,new AcpClient.Events(){
             public void update(JSONObject update){}
-            public void permission(JSONObject details,AcpClient.Permission answer){answer.resolve("save");}
+            public void permission(JSONObject details,AcpClient.Permission answer){
+                var tool=details.getJSONObject("toolCall");
+                if("edit".equals(tool.optString("kind"))){
+                    var review=new RequestReview(tool,details.getJSONArray("options"));
+                    answer.resolve(review.allow);
+                    answer.resolve(review.deny);
+                }else answer.resolve("save");
+            }
             public void disconnected(String detail){}
         })){
             var ready=CompletableFuture.runAsync(()->{
@@ -74,6 +81,36 @@ public class TestAcpTools {
                 response.write((new JSONObject().put("id",frame.getInt("id")).put("result",new JSONObject())+"\n").getBytes());
                 response.flush();result.get(3,TimeUnit.SECONDS);
             }
+            String path="Download/agy/projects/gta/index.html";
+            var edit=new JSONObject().put("kind","edit").put("title","File "+path);
+            var options=new org.json.JSONArray()
+                .put(new JSONObject().put("kind","allow_once").put("optionId","accept-file"))
+                .put(new JSONObject().put("kind","reject_once").put("optionId","reject-file"));
+            var review=new RequestReview(edit,options);
+            if(review.complete||!review.message.contains(path)||!"accept-file".equals(review.allow)||
+                !"reject-file".equals(review.deny))throw new AssertionError("Missing preview blocked one-time review");
+            var request=new JSONObject().put("sessionId","sample").put("options",options).put("toolCall",edit);
+            response.write((new JSONObject().put("id","file").put("method","session/request_permission")
+                .put("params",request)+"\n").getBytes());
+            response.flush();
+            var selected=new JSONObject(reader.readLine()).getJSONObject("result").getJSONObject("outcome");
+            if(!selected.getString("outcome").equals("selected")||!"accept-file".equals(selected.getString("optionId")))
+                throw new AssertionError("Wrong file permission response");
+            var diff=new JSONObject().put("type","diff").put("path","../outside").put("newText","hello");
+            edit.put("content",new org.json.JSONArray().put(diff));
+            if(!new RequestReview(edit,options).message.contains("hello")||new ProjectScope(".").permits(edit))
+                throw new AssertionError("Diff or scope check");
+            edit.put("rawInput","a".repeat(33000));
+            review=new RequestReview(edit,options);
+            if(review.complete||!review.message.contains("shortened")||!"accept-file".equals(review.allow))
+                throw new AssertionError("Oversize input");
+            edit.put("rawInput",new JSONObject().put("path",path));
+            if(!new RequestReview(edit,options).complete)throw new AssertionError();
+            if(new RequestReview(edit,new org.json.JSONArray().put(options.get(1))).allow!=null)
+                throw new AssertionError("Invented approval");
+            options.put(new JSONObject().put("kind","allow_always").put("optionId","accept-file"));
+            if(new RequestReview(edit,options).allow!=null)throw new AssertionError("Ambiguous approval");
+            System.out.println("PASS: title-only file, ACP allow_once, diff scope, oversized and ambiguous reviews");
             response.close();
             System.out.println("PASS: ACP session/new attaches authenticated stdio MCP, HTTP fallback available");
         }

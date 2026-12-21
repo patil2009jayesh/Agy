@@ -393,7 +393,7 @@ public final class MainActivity extends Activity {
         LinearLayout setup=column();pad(setup,14,6);scroll.addView(setup);dashboard(setup);
 
         LinearLayout h=section(setup,"Local agent");
-        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 1.0.5",12,ACCENT,true));gap(h,8);
+        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 1.0.6",12,ACCENT,true));gap(h,8);
         if(engine==null || !engine.bundled() || !supported()){h.addView(label(engineHelp(),13,DIM,false));gap(h,10);}
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,6);
         go=button("Start agent",true,this::startAgent);
@@ -1711,12 +1711,8 @@ public final class MainActivity extends Activity {
         Review item=reviewQueue.removeFirst();activeReview=item;
         JSONObject tool=item.details.optJSONObject("toolCall");
         JSONArray options=item.details.optJSONArray("options");
-        String yes=null,no=PromptSettings.decline(options);
-        if(options!=null)for(int i=0;i<options.length();i++){
-            JSONObject o=options.optJSONObject(i);if(o==null)continue;
-            if("allow_once".equals(o.optString("kind")))yes=o.optString("optionId");
-        }
-        final String allow=yes,deny=no;
+        RequestReview request=new RequestReview(tool,options);
+        final String allow=request.allow,deny=request.deny;
         if(reviewLimit.repeated(tool)){
             answer(item,deny);
             activeReview=null;
@@ -1728,18 +1724,14 @@ public final class MainActivity extends Activity {
             ui.post(this::review);
             return;
         }
-        String raw=tool==null?"":tool.optString("rawInput","");
-        // If there is nothing inspectable, don't allow the action from this client.
-        JSONObject remember=engine!=null&&engine.focused()?null:PromptSettings.rememberRead(tool,options);
-        boolean safePreview=!raw.isEmpty()&&raw.length()<=32768&&!"null".equals(raw);
+        JSONObject remember=!request.complete||(engine!=null&&engine.focused())?null:PromptSettings.rememberRead(tool,options);
         showPending=()->{
             if(destroyed||activeReview!=item||item.answered)return;
             AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Review the agent’s request")
-                .setMessage((tool==null?"Tool action":plain(tool.optString("title","Tool action"),200))+"\n\n"+
-                            (safePreview?plain(GitHubAccess.redact(raw),32768):"The engine did not provide a complete preview."))
+                .setMessage(plain(request.message,request.message.length()))
                 .setNegativeButton("Deny",(dlg,v)->answer(item,deny));
-            if(safePreview&&allow!=null&&!allow.isEmpty())b.setPositiveButton("Allow once",(dlg,v)->answer(item,allow));
-            if(safePreview&&remember!=null)b.setNeutralButton("Remember read",(dlg,v)->answer(item,remember.optString("optionId")))
+            if(allow!=null)b.setPositiveButton("Allow once",(dlg,v)->answer(item,allow));
+            if(remember!=null)b.setNeutralButton("Remember read",(dlg,v)->answer(item,remember.optString("optionId")))
                 .setTitle("Review read request • "+plain(remember.optString("name"),160));
             permissionDialog=b.create();
             permissionDialog.setOnDismissListener(d->{answer(item,null);activeReview=null;permissionDialog=null;if(bubble!=null)bubble.state(busy,false);ui.post(this::review);});

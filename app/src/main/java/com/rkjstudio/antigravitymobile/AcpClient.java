@@ -40,7 +40,7 @@ final class AcpClient implements AutoCloseable {
     JSONObject start(String cwd,String adapter,boolean withTools,StorageTarget target)throws Exception{
         storage=target;
         JSONObject init=call("initialize",obj("protocolVersion",1,"clientCapabilities",obj(),
-            "clientInfo",obj("name","antigravity-mobile","title","Antigravity Mobile","version","1.0.5")))
+            "clientInfo",obj("name","antigravity-mobile","title","Antigravity Mobile","version","1.0.6")))
             .get(30,TimeUnit.SECONDS);
         if (init.optInt("protocolVersion",-1)!=1)
             throw new IOException("Antigravity returned an unsupported ACP protocol version.");

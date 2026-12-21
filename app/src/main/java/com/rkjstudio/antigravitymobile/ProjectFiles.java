@@ -21,6 +21,8 @@ final class ProjectFiles {
         Entry create(Entry dir,String name,boolean folder)throws Exception;
         byte[] read(Entry file)throws Exception;
         void write(Entry file,byte[] content)throws Exception;
+        default void removeEmpty(Entry dir)throws IOException{throw new IOException("Live links do not support empty-only removal. Use Files on your phone.");}
+        default void rename(Entry file,String name)throws IOException{throw new IOException("Provider does not support rename.");}
         void backup(byte[] content,String revision)throws Exception;
     }
     private final Tree tree;
@@ -92,11 +94,79 @@ final class ProjectFiles {
         if(end<text.length()&&Character.isLowSurrogate(text.charAt(end)))end--;
         return new JSONObject().put("text",text.substring(offset,end)).put("next_offset",end==text.length()?JSONObject.NULL:end);
     }
+    private JSONObject search(String path,String needle)throws Exception{
+        String query=needle.trim().toLowerCase(Locale.ROOT);
+        if(query.isEmpty())throw new IOException("Enter a file or folder name.");
+        Entry start=find(path);
+        if(!start.directory)throw new IOException("Search inside a folder.");
+        Deque<Entry> queue=new ArrayDeque<>();
+        queue.add(start);
+        Set<String> seen=new HashSet<>();
+        Map<String,String> paths=new HashMap<>();
+        paths.put(start.id,path);
+        List<String> hits=new ArrayList<>();
+        int count=0,skipped=0;
+        boolean truncated=false;
+        scan:while(!queue.isEmpty()){
+            if(seen.size()>=64){truncated=true;break;}
+            Entry dir=queue.remove();
+            if(!seen.add(dir.id))continue;
+            List<Entry> rows;
+            try{rows=tree.children(dir);}
+            catch(IOException|SecurityException e){if(dir==start)throw e;skipped++;continue;}
+            String prefix=paths.get(dir.id);
+            for(Entry e:rows){
+                if(++count>4000){truncated=true;break scan;}
+                String item=prefix.isEmpty()?e.name:prefix+"/"+e.name;
+                try{if(parts(e.name).length!=1)continue;parts(item);}
+                catch(IOException invalid){skipped++;continue;}
+                if(e.name.toLowerCase(Locale.ROOT).contains(query)){
+                    hits.add((e.directory?"[dir] ":"[file] ")+item);
+                    if(hits.size()==30){truncated=true;break scan;}
+                }
+                if(e.directory&&!paths.containsKey(e.id)){paths.put(e.id,item);queue.add(e);}
+            }
+        }
+        String text=hits.isEmpty()?"No matches in scanned folders.":String.join("\n",hits);
+        if(truncated||skipped>0)text+="\nPartial search. Try a narrower path.";
+        return new JSONObject().put("text",text).put("truncated",truncated).put("skipped",skipped);
+    }
+
+    private JSONObject change(String op,String path,JSONObject args)throws Exception{
+        Entry source=find(path);
+        String prefix=path.substring(0,path.lastIndexOf('/')+1);
+        Entry parent=find(prefix.isEmpty()?"":prefix.substring(0,prefix.length()-1));
+        if(op.equals("project_rmdir")){
+            if(!source.directory||!tree.children(source).isEmpty())throw new IOException("Choose an empty folder.");
+            tree.removeEmpty(source);
+            return new JSONObject().put("text","Removed empty folder "+path);
+        }
+        String name=args.getString("name");
+        if(parts(name).length!=1||name.equalsIgnoreCase(".git"))throw new IOException("Supply a single new name.");
+        String target=prefix+name;
+        parts(target);
+        for(Entry e:tree.children(parent))if(e.name.equalsIgnoreCase(name))throw new IOException("Destination already exists.");
+        boolean copy=op.equals("project_copy");
+        if(copy){
+            if(source.directory)throw new IOException("Choose one file to copy.");
+            byte[] data=tree.read(source);
+            Entry out=tree.create(parent,name,false);
+            if(out==null||out.directory||!name.equals(out.name)||source.id.equals(out.id))
+                throw new IOException("Provider changed the destination. Refresh the folder.");
+            tree.write(out,data);
+            if(!Arrays.equals(data,tree.read(out)))throw new IOException("Copy verification failed. Inspect the destination.");
+        }else tree.rename(source,name);
+        if(find(target).directory!=source.directory)throw new IOException("Check the destination type.");
+        return new JSONObject().put("path",target).put("text",(copy?"Copied ":"Renamed ")+path+" to "+target);
+    }
+
     JSONObject run(String op,JSONObject args)throws Exception{
         String path=args.optString("path","");
         String[] parts=parts(path);
+        if(op.equals("project_find"))return search(path,args.getString("query"));
         boolean mkdir=op.equals("project_mkdir"),write=op.equals("project_write");
         if(parts.length==0&&!op.equals("project_list"))throw new IOException("Specify a relative path.");
+        if(op.equals("project_rename")||op.equals("project_copy")||op.equals("project_rmdir"))return change(op,path,args);
         byte[] content=write?args.getString("content").getBytes(StandardCharsets.UTF_8):null;
         if(write)utf8(content);
         Entry here=tree.root();

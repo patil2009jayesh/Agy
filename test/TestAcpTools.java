@@ -15,7 +15,7 @@ public class TestAcpTools {
         var response=new PipedOutputStream();
         var input=new PipedInputStream(response);
         var output=new PipedOutputStream();
-        var reader=new BufferedReader(new InputStreamReader(new PipedInputStream(output)));
+        var reader=new BufferedReader(new InputStreamReader(new PipedInputStream(output,8192)));
         try(var client=new AcpClient(input,output,new AcpClient.Events(){
             public void update(JSONObject update){}
             public void permission(JSONObject details,AcpClient.Permission answer){answer.resolve("save");}

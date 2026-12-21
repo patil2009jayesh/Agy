@@ -144,7 +144,7 @@ func clean(text string) string {
 func command(client *http.Client, name string, args []string) error {
 	help := "Agy GitHub commands for the connected repo:\n  gh auth status | repo view | repo list | repo clone (source snapshot)\n  gh ls [path] [offset] | cat path [offset] | log | pr list | issue list\n  gh stage path < file  (review draft in GitHub tab)"
 	if name == "project" {
-		help = "Agy storage: project status\n  project ls [path] [offset] | cat path [offset] | mkdir path\n  project write path [revision] < file"
+		help = "Agy storage: project status\n  project ls [path] [offset] | cat path [offset] | mkdir path\n  project find query [path] | copy path new-name | rename path new-name | rmdir path\n  project write path [revision] < file"
 	}
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" || args[0] == "-h" {
 		fmt.Println(help)
@@ -189,11 +189,27 @@ func command(client *http.Client, name string, args []string) error {
 				}
 				fields["offset"] = n
 			}
-		case "project mkdir":
+		case "project find":
+			if len(args) < 2 || len(args) > 3 {
+				return invalid
+			}
+			tool = "project_find"
+			fields["query"] = args[1]
+			if len(args) == 3 && args[2] != "." {
+				fields["path"] = args[2]
+			}
+		case "project copy", "project rename":
+			if len(args) != 3 {
+				return invalid
+			}
+			tool = "project_" + args[0]
+			fields["path"] = args[1]
+			fields["name"] = args[2]
+		case "project mkdir", "project rmdir":
 			if len(args) != 2 {
 				return invalid
 			}
-			tool = "project_mkdir"
+			tool = "project_" + args[0]
 			fields["path"] = args[1]
 		case "gh stage", "project write":
 			if len(args) < 2 || len(args) > 3 || (name == "gh" && len(args) != 2) {

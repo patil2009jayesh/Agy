@@ -51,6 +51,24 @@ public class TestStorage {
             shared.run("project_write",save.put("content","saved").put("revision",version));
             check(new String(shared.read(path+"/test.txt")).equals("saved"));
             check(Files.exists(privateDir.resolve("backups/"+version+".txt")));
+            var query=new JSONObject().put("path","Download").put("query","GTA");
+            check(shared.run("project_find",query).getString("text").contains(path));
+            var copyArgs=new JSONObject().put("path",path+"/test.txt").put("name","नई file.txt");
+            shared.run("project_copy",copyArgs);
+            check(new String(shared.read(path+"/नई file.txt")).equals("saved"));
+            for(String name:List.of("नई file.txt","../escape","/outside","test.txt","nested/file",".git")){
+                try{shared.run("project_rename",copyArgs.put("name",name));throw new AssertionError();}
+                catch(IOException expected){}
+            }
+            var folder=new JSONObject().put("path",path);
+            try{shared.run("project_rmdir",folder);throw new AssertionError();}
+            catch(IOException expected){}
+            Files.createDirectory(phone.resolve(path+"/empty"));
+            folder.put("path",path+"/empty").put("name","old folder");
+            shared.run("project_rename",folder);
+            shared.run("project_rmdir",new JSONObject().put("path",path+"/old folder"));
+            check(!Files.exists(phone.resolve(path+"/old folder")));
+            Files.delete(phone.resolve(path+"/नई file.txt"));
             // Shell and the editor see the same live tree, even for operations without an MCP tool.
             Files.createDirectories(phone.resolve("Download/agy/project/gta"));
             var shell=new ProcessBuilder("/bin/bash","-ec",

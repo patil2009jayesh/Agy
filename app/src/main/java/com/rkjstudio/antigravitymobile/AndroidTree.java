@@ -51,6 +51,10 @@ final class AndroidTree implements ProjectFiles.Tree {
         if(file==null)throw new IOException("This provider could not create the document.");
         return lookup(file);
     }
+    public void rename(Entry file,String name)throws IOException{
+        Uri result=DocumentsContract.renameDocument(resolver,doc(file.id),name);
+        if(result==null||!lookup(result).name.equals(name))throw new IOException("Provider could not verify the new name. Refresh the folder.");
+    }
     public byte[] read(Entry file)throws IOException{
         try(InputStream in=resolver.openInputStream(doc(file.id));ByteArrayOutputStream out=new ByteArrayOutputStream()){
             if(in==null)throw new IOException("Could not open document.");

@@ -78,6 +78,17 @@ final class DiskProject implements ProjectFiles.Tree {
             Files.move(tmp,at(file.id),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         }finally{Files.deleteIfExists(tmp);}
     }
+    public void rename(Entry file,String name)throws IOException{
+        Path from=at(file.id);
+        Path to=at(dir.relativize(from.resolveSibling(name)).toString());
+        Files.move(from,to);
+    }
+    public void removeEmpty(Entry folder)throws IOException{
+        Path path=at(folder.id);
+        if(path.equals(dir)||!Files.isDirectory(path,LinkOption.NOFOLLOW_LINKS))throw new IOException("Choose an empty subfolder.");
+        try{Files.delete(path);}
+        catch(DirectoryNotEmptyException e){throw new IOException("Folder is not empty.");}
+    }
     public void backup(byte[] data,String revision)throws IOException{
         ProjectFiles.backup(backups,data,revision);
     }

@@ -1,12 +1,12 @@
-# Antigravity Mobile 1.0.2
+# Antigravity Mobile 1.0.3
 
 Independent ARM64 Android client for the official Antigravity CLI 1.6.1.
 
 ## ARM64 packages
 
-**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-1.0.2-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-1.0.2-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
+**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-1.0.3-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-1.0.3-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
 
-These 1.0.2 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
+These 1.0.3 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
 
 **Android 10 and newer** require a packaged build for the local agent. Do not update with the Android 9 APKs above. See the ARM64 instructions below to build with an authorized local engine.
 
@@ -91,7 +91,7 @@ Try `latest videos @handle` with the real handle, or use a public channel ID beg
 
 A follow-up like `go to his channel and list all latest videos` uses the last explicit channel handle or ID in this session. A search for a name alone does not identify a channel. Without a handle, Agy asks for one. Text chat has no automatic view of the app behind the bubble.
 
-## Direct search in 1.0.2
+## Direct search in 1.0.3
 
 Type a command in the bubble or Agent tab with the agent connected. Matching commands run locally by default. They do not need a screen snapshot or an ACP tool approval. The bubble collapses so you can see the target app. Other requests may still go to the model.
 
@@ -109,14 +109,14 @@ For names, grant optional **Setup → Device tools → WhatsApp contact search �
 
 The agent can also request **search_youtube** with a query. It opens results in YouTube or a browser and does not select or play a video. A repeated identical app launch or YouTube search review stops the current turn. Identical screen reads, clicks, text entries and swipes have a limit of three ACP reviews for each action in a turn. Live sharing and UI review rules still apply.
 
-## Shortcuts in 1.0.2
+## Shortcuts in 1.0.3
 
 - **Setup → Phone details** shows local battery temperature, network validation, ringer mode, media volume, power saver, display, RAM and storage. The compact readings refresh when you return to Setup. A plus beside battery means connected to power or full. A question mark beside a network means Android has not verified internet access.
 - **Setup → Open app** searches launcher entries by name or package, including when the agent is offline. This picker keeps the list on the phone.
 - **Agent → +** opens shortcuts for apps, phone details, the bubble, diagnostics and draft prompts. The microphone opens the system recognizer to dictate into the composer. Speech may reach the recognizer provider. Review the text before sending.
 - **Files → Ask Agy** adds the selection or, with no selection, the file text to the draft. Choose a smaller selection if it exceeds the composer limit. Check for private content before you tap Send.
 - **Agent → + → Draft a calendar event** prepares a prompt. Add the title, date, time and duration, then send. The agent can check the phone time and open an event in the calendar app. Check the calendar and tap Save yourself. No calendar read or write permission is needed.
-- Start a fresh agent session with the bridge running after updating. Check for **28 tools listed**. On the phone, test “Use get_network and get_audio to report my connection and ringer mode” and check the result against **Phone details**.
+- Start a fresh agent session with the bridge running after updating. Check for **32 tools listed**. On the phone, test “Use get_network and get_audio to report my connection and ringer mode” and check the result against **Phone details**.
 
 ## Floating assistant
 
@@ -165,7 +165,7 @@ For a smoke test, start the bridge and agent and ask for get_device_info. Open G
 
 The PTY relay is bundled for ARM64. It forwards keystrokes, window-size changes, and terminal output to a local xterm.js view. A working Android System WebView is required. The renderer has no web browsing or direct command-launch interface. The terminal uses only tools actually available to this app on Android.
 
-## Build 1.0.2 for ARM64
+## Build 1.0.3 for ARM64
 
 For a personal build with an authorized copy of the official Android ARM64 executable, follow the SDK and signing instructions below and run
 
@@ -177,7 +177,7 @@ Select the packaged APK matching your installed app. Updating in place requires 
 
 ## Android 17 ARM64
 
-For 1.0.2 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
+For 1.0.3 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
 
 ## Run on the phone
 
@@ -207,7 +207,7 @@ The MCP-only draft_event tool takes title, start and end. Both times must includ
 
 The default ACP session launches the bundled ARM64 stdio adapter from the APK native library directory. The helper forwards newline-delimited MCP requests to the Kotlin server at 127.0.0.1:8765. It uses a per-bridge credential in its own process environment. No token is passed in the command line. Keep terminal logs and app-private state private.
 
-Enable **Connect device tools** before starting to connect the bridge automatically. Setup shows the handshake stage. “28 tools listed” records an authenticated tools/list request. Confirm model access separately with a real get_battery call. If initialization stalls, stop the agent, select **Use HTTP**, then restart the agent to try direct Streamable HTTP. Both transports use the same screen approval flow.
+Enable **Connect device tools** before starting to connect the bridge automatically. Setup shows the handshake stage. “32 tools listed” records an authenticated tools/list request. Confirm model access separately with a real get_battery call. If initialization stalls, stop the agent, select **Use HTTP**, then restart the agent to try direct Streamable HTTP. Both transports use the same screen approval flow.
 
 Bash is on PATH for the agent and terminal. Android sh provides a fallback if native tool setup fails. The app checks read/write access with a disposable workspace file and runs a fixed shell probe before starting the agent. The agent's sandbox can impose additional restrictions.
 
@@ -236,6 +236,10 @@ The table below covers the older connected commands only. For the GitHub rows us
 | `gh stage path < file` | `github_stage` | In-memory full-file draft for **GitHub → Review draft** |
 | `project status` | `project_status` | Check the selected mode and root |
 | `project ls [path]`, `project cat path` | `project_list`, `project_read` | List or read within the active storage target |
+| `project find gta Download/agy` | `project_find` | Search names without reading file contents. Up to 30 matches, 64 directories or 4,000 entries per search |
+| `project copy GTA/main.js backup.js` | `project_copy` | Duplicate a file up to 500 KiB in the same folder |
+| `project rename GTA/assets images` | `project_rename` | Rename in place. Link folder requires provider rename support |
+| `project rmdir GTA/empty` | `project_rmdir` | Remove an empty subfolder only. Available in Phone, Workspace and Project modes |
 | `project mkdir GTA/assets` | `project_mkdir` | Create intermediate folders as needed |
 | `project write GTA/file.txt < file.txt` | `project_write` | Create a UTF-8 file. Supply the revision from a read after the path to replace an existing file |
 

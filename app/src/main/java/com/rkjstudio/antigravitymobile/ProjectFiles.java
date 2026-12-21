@@ -119,4 +119,14 @@ final class ProjectFiles {
         if(!Arrays.equals(content,tree.read(here)))throw new IOException("Write verification failed. Inspect the document.");
         return result.put("text","Saved "+path).put("revision",digest(content));
     }
+    static void backup(File backupDir,byte[] data,String revision)throws IOException{
+        if(!backupDir.isDirectory()&&!backupDir.mkdirs())throw new IOException("Cannot create backup folder.");
+        File save=new File(backupDir,revision+".txt");
+        try(FileOutputStream stream=new FileOutputStream(save)){stream.write(data);}
+        File[] files=backupDir.listFiles();
+        if(files!=null){
+            Arrays.sort(files,Comparator.comparingLong(File::lastModified).reversed());
+            for(int i=20;i<files.length;i++)if(!files[i].equals(save))files[i].delete();
+        }
+    }
 }

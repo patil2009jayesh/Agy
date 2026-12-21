@@ -19,6 +19,11 @@ final class NativeEngine {
     static final String ENGINE_HASH="4c28d2e559f92ef380ff5de411cfda87e7538dc3ad554a7f6c3f4f280f25f11a078bd84e5a8ae9527b03e3ee2a910964127e3952234058cb3b5dd9e7a10a1e1f";
     private static final long MAX_ARCHIVE=110L*1024*1024;
     private final File root,bin,home,workspace,engine,helper;
+    private volatile File focused;
+    AndroidCommands commands;
+    WorkLinks links;
+    boolean nativeTools(){return toolsReady;}
+    private volatile boolean toolsReady;
     interface Status { void set(String message); }
     private final boolean bundled;
     NativeEngine(File dir,File packageBinary) throws IOException {
@@ -106,7 +111,11 @@ final class NativeEngine {
         }
     }
 
-    String workspace() { return workspace.getAbsolutePath(); }
+    File defaultRoot(){return workspace;}
+    File currentRoot(){File f=focused;return f==null?workspace:f;}
+    boolean focused(){return focused!=null;}
+    void focus(File dir){focused=dir;}
+    String workspace() { return currentRoot().getAbsolutePath(); }
 
     // agy invokes "bash -c" by name even when SHELL is set. Provide the system
     // shell for basic commands, without changing the agent's sandbox settings.
@@ -120,7 +129,7 @@ final class NativeEngine {
     String checkWorkspace(){
         String files="unavailable",shell="unavailable";
         try{
-            Path probe=Files.createTempFile(workspace.toPath(),".agy-check-",".tmp");
+            Path probe=Files.createTempFile(currentRoot().toPath(),".agy-check-",".tmp");
             try{
                 Files.write(probe,new byte[]{42});
                 if(Arrays.equals(Files.readAllBytes(probe),new byte[]{42}))files="read/write OK";
@@ -130,12 +139,13 @@ final class NativeEngine {
             prepareShell(bin.toPath(),Paths.get("/system/bin/sh"));
             ProcessBuilder check=new ProcessBuilder(new File(bin,"bash").getAbsolutePath(),"-c","pwd >/dev/null && ls -a . >/dev/null");
             env(check);
+            if(toolsReady)check.command().set(0,commands.bash());
             Process proc=check.start();
-            if(proc.waitFor(3,java.util.concurrent.TimeUnit.SECONDS)&&proc.exitValue()==0)shell="Android sh OK";
+            if(proc.waitFor(3,java.util.concurrent.TimeUnit.SECONDS)&&proc.exitValue()==0)shell=toolsReady?"Bash • Git • gh":"Android sh OK";
             else proc.destroy();
         }catch(InterruptedException e){Thread.currentThread().interrupt();}
         catch(IOException|RuntimeException ignored){}
-        return "App workspace: "+files+" • Shell: "+shell+" (basic commands only)";
+        return currentRoot().getName()+" • "+files+" • "+shell;
     }
 
     static void alias(Path bin,String command,Path executable)throws IOException{
@@ -148,8 +158,9 @@ final class NativeEngine {
     }
     private synchronized void workCommands(ProcessBuilder pb,boolean enabled)throws IOException{
         if(!enabled||helper==null||!helper.canExecute())return;
-        for(String command:new String[]{"gh","project"})alias(bin.toPath(),command,helper.toPath());
+        if(!toolsReady)for(String command:new String[]{"gh","project"})alias(bin.toPath(),command,helper.toPath());
         pb.environment().put("AGY_WORKSPACE_KEY",ToolBridgeService.getWorkspaceKey());
+        if(links!=null&&links.linked())pb.environment().put("AGY_LINKED_REPO","1");
     }
 
     Process open(boolean login,boolean withTools) throws Exception {
@@ -170,6 +181,12 @@ final class NativeEngine {
             Integer.toString(rows),cli?engine.getAbsolutePath():"/system/bin/sh",cli?"--sandbox":"-i");
         env(b);
         workCommands(b,withTools);
+        if(!cli&&toolsReady){
+            b.command().set(3,commands.bash());
+            b.command().add(4,"--norc");
+            b.command().add(4,"--noprofile");
+            b.environment().put("PS1","\\[\\e[36m\\]\\W\\[\\e[0m\\] $ ");
+        }
         Map<String,String> vars=b.environment();
         vars.put("TERM","xterm-256color");
         vars.put("COLORTERM","truecolor");
@@ -189,8 +206,13 @@ final class NativeEngine {
         return b.start();
     }
 
-    private void env(ProcessBuilder b) {
-        b.directory(workspace);
+    private void env(ProcessBuilder b) throws IOException {
+        File dir=currentRoot();
+        if(!dir.isDirectory()||!dir.getCanonicalFile().toPath().startsWith(workspace.getCanonicalFile().toPath())||Files.isSymbolicLink(dir.toPath()))
+            throw new IOException("Project folder unavailable. Reopen it from Files.");
+        if(links!=null&&focused()&&!links.disk().dir.equals(dir.toPath()))
+            throw new IOException("Project changed. Reopen the session.");
+        b.directory(dir);
         Map<String,String> e=b.environment();
         e.remove("LD_PRELOAD"); e.remove("LD_LIBRARY_PATH"); e.remove("GEMINI_API_KEY");
         e.put("HOME",home.getAbsolutePath());e.put("XDG_CONFIG_HOME",new File(home,".config").getAbsolutePath());
@@ -198,5 +220,11 @@ final class NativeEngine {
         e.put("TMPDIR",new File(root,"tmp").getAbsolutePath());
         e.put("SHELL","/system/bin/sh");e.put("PATH",bin.getAbsolutePath()+":/system/bin");
         e.put("TERM","dumb");
+        if(commands!=null){
+            try{commands.configure(b);toolsReady=true;}
+            catch(IOException ex){toolsReady=false;}
+        }
+        e.put("AGY_PROJECT_ROOT",dir.getAbsolutePath());
+        if(focused())e.put("GIT_CEILING_DIRECTORIES",dir.getParent());
     }
 }

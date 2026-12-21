@@ -69,13 +69,6 @@ final class AndroidTree implements ProjectFiles.Tree {
         }
     }
     public void backup(byte[] data,String revision)throws IOException{
-        if(!backupDir.isDirectory()&&!backupDir.mkdirs())throw new IOException("Cannot create backup folder.");
-        File save=new File(backupDir,revision+".txt");
-        try(FileOutputStream stream=new FileOutputStream(save)){stream.write(data);}
-        File[] files=backupDir.listFiles();
-        if(files!=null){
-            Arrays.sort(files,Comparator.comparingLong(File::lastModified).reversed());
-            for(int i=20;i<files.length;i++)if(!files[i].equals(save))files[i].delete();
-        }
+        ProjectFiles.backup(backupDir,data,revision);
     }
 }

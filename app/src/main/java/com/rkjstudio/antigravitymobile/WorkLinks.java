@@ -3,6 +3,8 @@ package com.rkjstudio.antigravitymobile;
 import android.content.*;
 import android.net.Uri;
 import java.io.IOException;
+import java.io.File;
+import java.nio.file.*;
 import java.nio.file.Paths;
 import org.json.JSONObject;
 
@@ -30,6 +32,7 @@ final class WorkLinks implements WorkspaceHandler {
         this.app=app;this.vault=vault;
         prefs=app.getSharedPreferences("work_links",Context.MODE_PRIVATE);
     }
+    boolean linked(){return !repo(vault.active()).isEmpty();}
     String repo(String account){return prefs.getString("repo."+account,"");}
     void connect(String account,String repo){
         pending=null;
@@ -70,8 +73,45 @@ final class WorkLinks implements WorkspaceHandler {
             if(!next.equals(old))release(old);
         }
     }
+    private File workspace(){return new File(app.getFilesDir(),"native-engine/workspace");}
+    String focus(){return prefs.getString("focus","");}
+    DiskProject disk()throws IOException{return new DiskProject(workspace(),focus());}
+    DiskProject all()throws IOException{return new DiskProject(workspace(),"");}
+    synchronized boolean importing(){return importing;}
+    void focus(String path)throws IOException{
+        synchronized(files){
+            new DiskProject(workspace(),path);
+            prefs.edit().putString("focus",path).apply();
+        }
+    }
+    private Path journal(String key){return new File(app.getFilesDir(),"revisions/"+key+".json").toPath();}
+    String openCopy(Uri uri)throws Exception{
+        AndroidTree source=new AndroidTree(app,uri);
+        String name=source.root().name.replaceAll("[^a-zA-Z0-9_-]","_");
+        if(name.isEmpty())name="Project";
+        String id=name.substring(0,Math.min(name.length(),60))+"-"+java.util.UUID.randomUUID().toString().substring(0,8);
+        File dir=new File(workspace(),id);
+        if(!dir.mkdir())throw new IOException("Could not prepare the working copy.");
+        ProjectMirror mirror=new ProjectMirror(new DiskProject(workspace(),id),source,journal(id));
+        mirror.open();
+        select(uri);
+        prefs.edit().putString("source."+id,uri.toString()).putString("focus",id).apply();
+        return "Opened "+id+" • "+mirror.state.length()+" files • "+mirror.skipped+" skipped";
+    }
+    boolean canSync(){
+        String key=focus();
+        return !key.isEmpty()&&!tree().isEmpty()&&tree().equals(prefs.getString("source."+key,""));
+    }
+    ProjectMirror mirror()throws Exception{
+        if(!canSync()||!Files.exists(journal(focus())))throw new IOException("Open the original phone project to sync it.");
+        return new ProjectMirror(disk(),new AndroidTree(app,Uri.parse(tree())),journal(focus()));
+    }
+    JSONObject edit(String name,JSONObject args)throws Exception{
+        synchronized(files){return new ProjectFiles(disk()).run(name,args);}
+    }
     private JSONObject project(String name,JSONObject args)throws Exception{
         synchronized(files){
+            if(!focus().isEmpty())return edit(name,args).put("folder",focus());
             String selected=tree();
             if(selected.isEmpty())return error("In Files, link the project folder once. Then use paths relative to that folder.");
             return new ProjectFiles(new AndroidTree(app,Uri.parse(selected))).run(name,args).put("folder",folder());
@@ -91,7 +131,7 @@ final class WorkLinks implements WorkspaceHandler {
                     if(!account.equals(vault.active())||!repo.equals(repo(account)))throw new GitHubAccess.UserError("Link changed. Import stopped.");
                     return new JSONObject(GitHubAccess.exchange(path,token,method,body,4*1024*1024));
                 });
-                String folder=git.checkout(Paths.get(app.getFilesDir().getAbsolutePath(),"native-engine","workspace"));
+                String folder=git.checkout(disk().dir);
                 result="Imported workspace/"+folder+" • skipped "+git.skipped+" files";
             }catch(Exception e){result=GitHubAccess.describe(e);}
             synchronized(this){job=result;importing=false;}

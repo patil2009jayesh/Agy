@@ -34,7 +34,7 @@ public final class MainActivity extends Activity {
     private GitHubVault vault;
     private WorkLinks links;
     private TextView folderState,repoState;
-    private Button disconnect,chooseRepo,connectRepo,reviewDraft,unlinkFolder;
+    private Button disconnect,chooseRepo,connectRepo,reviewDraft;
     private String displayAccount=null;
     private String pendingFolder="",pendingParent="";
     private boolean pendingChat;
@@ -110,13 +110,23 @@ public final class MainActivity extends Activity {
         vault=new GitHubVault(this);
         links=WorkLinks.get(getApplicationContext(),vault);
         ToolBridgeService.bindWorkspace(links);
-        try{engine=new NativeEngine(getFilesDir(),new File(getApplicationInfo().nativeLibraryDir,"libagy.so"));}
+        try{
+            File nativeLib=new File(getApplicationInfo().nativeLibraryDir);
+            engine=new NativeEngine(getFilesDir(),new File(nativeLib,"libagy.so"));
+            engine.commands=new AndroidCommands(nativeLib,getFilesDir(),getAssets());
+            engine.links=links;
+            if(!links.focus().isEmpty()){
+                try{engine.focus(links.disk().dir.toFile());}
+                catch(IOException unavailable){links.focus("");}
+            }
+        }
         catch(IOException ignored){}
         phone=new PhonePanel(this,work);contactDraft=new ContactDraft(this,work);
         createUi();
         if(state==null&&!getSharedPreferences("agent_ui",MODE_PRIVATE).getBoolean("setup90",false))
             ui.post(()->{if(!destroyed&&!isFinishing())accessSetup();});
         if(engine==null)status.setText("Could not prepare app storage.");
+        else if(engine.focused())status.setText("Project • "+currentProject());
         updateButtons();
     }
     private int d(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
@@ -269,8 +279,8 @@ public final class MainActivity extends Activity {
         };
         gap(box,10);
         box.addView(label("Projects and GitHub",15,ACCENT,true));gap(box,6);
-        box.addView(button(links.folder().isEmpty()?"Link project folder":"Folder • "+links.folder(),false,()->{
-            dialog.dismiss();choose("Files");if(links.folder().isEmpty())pickFolder("");
+        box.addView(button(links.focus().isEmpty()?(links.folder().isEmpty()?"Open project folder":"Folder • "+links.folder()):"Project • "+links.focus(),false,()->{
+            dialog.dismiss();choose("Files");if(links.folder().isEmpty()&&links.focus().isEmpty())openPhone();
         }));
         gap(box,6);
         box.addView(button(links.repo(vault.active()).isEmpty()?"Connect GitHub":"GitHub • "+links.repo(vault.active()),false,()->{
@@ -371,7 +381,7 @@ public final class MainActivity extends Activity {
         LinearLayout setup=column();pad(setup,14,6);scroll.addView(setup);dashboard(setup);
 
         LinearLayout h=section(setup,"Local agent");
-        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 0.9.0",12,ACCENT,true));gap(h,8);
+        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 1.0.0",12,ACCENT,true));gap(h,8);
         if(engine==null || !engine.bundled() || !supported()){h.addView(label(engineHelp(),13,DIM,false));gap(h,10);}
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,6);
         go=button("Start agent",true,this::startAgent);
@@ -468,6 +478,7 @@ public final class MainActivity extends Activity {
             selected.animate().translationY(0).alpha(1).setDuration(150).start();
         }
         if(selected==filesPanel)refreshFolder();
+        if("Agent".equals(name)&&engine!=null&&engine.focused())status.setText((acp!=null?"Agent • ":"Project • ")+currentProject());
         if(selected==console)displayLogs("login".equals(mode)||showLogs);
         tabs.removeAllViews();
         for(String t:new String[]{"Agent","Terminal","Files","GitHub","Setup"}){
@@ -543,29 +554,7 @@ public final class MainActivity extends Activity {
         advanced.addView(info);gap(advanced,8);
         debugPanel=new DebugPanel(info);
         advanced.addView(button("Check display",false,debugPanel::check));
-        filesPanel=column();pad(filesPanel,14,12);
-        LinearLayout project=section(filesPanel,"Project folder");
-        folderState=label("",13,DIM,false);project.addView(folderState);gap(project,7);
-        LinearLayout picks=row();unlinkFolder=button("Unlink",false,()->linkFolder(null));
-        equal(picks,button("Link folder",true,()->pickFolder("")),button("New folder",false,this::newFolder),unlinkFolder);
-        project.addView(picks);refreshFolder();
-        filesPanel.addView(label("Text editor",20,INK,true));gap(filesPanel,5);
-        filesPanel.addView(label("UTF-8 • Open a file or start typing. Save creates a new copy.",12,DIM,false));gap(filesPanel,10);
-        editor=field("Write here…",false);editor.setTypeface(Typeface.MONOSPACE);
-        editor.setGravity(Gravity.TOP);editor.setMaxLines(Integer.MAX_VALUE);
-        filesPanel.addView(editor,new LinearLayout.LayoutParams(-1,0,1));gap(filesPanel,8);
-        LinearLayout actions=row();
-        actions.addView(button("Open file",false,()->{
-            Runnable pick=()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),83);
-            if(editor.length()==0)pick.run();
-            else new AlertDialog.Builder(this).setTitle("Replace editor contents?")
-                .setNegativeButton("Cancel",null).setPositiveButton("Choose file",(d,w)->pick.run()).show();
-        }));
-        actions.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
-        actions.addView(button("Ask Agy",false,this::useEditor));
-        actions.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
-        actions.addView(button("Save copy",true,()->savePicker("text/plain","note.txt",84)));
-        filesPanel.addView(actions);
+        studio();
     }
     private void savePicker(String mime,String name,int code){
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(mime)
@@ -578,6 +567,16 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==101){
+            if(result!=RESULT_OK||data==null||data.getData()==null)return;
+            if((data.getFlags()&WorkLinks.GRANTS)!=WorkLinks.GRANTS){notice("Choose a readable and writable folder.");return;}
+            Uri selected=data.getData();
+            changeRoot(()->studioTask("Copying project files…",()->{
+                String message=links.openCopy(selected);
+                return ()->focused(message);
+            }));
+            return;
+        }
         if(request==100){
             if(result==RESULT_OK&&data!=null&&data.getData()!=null&&(data.getFlags()&WorkLinks.GRANTS)==WorkLinks.GRANTS)
                 linkFolder(data.getData());
@@ -625,7 +624,7 @@ public final class MainActivity extends Activity {
                             }
                             String value=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(out.toByteArray())).toString();
                             if(value.indexOf(0)>=0)throw new IOException();
-                            ui.post(()->{if(!destroyed&&initial.contentEquals(editor.getText()))editor.setText(value);});
+                            ui.post(()->{if(!destroyed&&initial.contentEquals(editor.getText()))showDocument("",value,"");});
                         }
                     }else{
                         try(OutputStream out=getContentResolver().openOutputStream(uri)){out.write(initial.getBytes(StandardCharsets.UTF_8));}
@@ -635,11 +634,234 @@ public final class MainActivity extends Activity {
             });
         }
     }
+    private boolean studioBusy,dirty,loadingEditor;
+    private String document="",revision="",browserPath="";
+    private TextView fileState;
+    private Button syncButton;
+    private void studio(){
+        filesPanel=column();pad(filesPanel,12,8);
+        folderState=label("",13,ACCENT,true);folderState.setSingleLine();folderState.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        filesPanel.addView(folderState);gap(filesPanel,6);
+        LinearLayout head=row();
+        equal(head,button("Open folder",true,this::openPhone),button("Projects",false,()->browse("",true)),
+            button("Explorer",false,()->browse(browserPath,false)));
+        filesPanel.addView(head);gap(filesPanel,7);
+        fileState=label("",12,DIM,false);fileState.setSingleLine();fileState.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        filesPanel.addView(fileState);gap(filesPanel,5);
+        editor=field("Start typing or open a file from Explorer…",false);
+        editor.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editor.setTypeface(Typeface.MONOSPACE);editor.setTextSize(14);editor.setLineSpacing(d(3),1f);
+        editor.setGravity(Gravity.TOP|Gravity.START);editor.setMaxLines(Integer.MAX_VALUE);
+        editor.setHorizontallyScrolling(true);editor.setHorizontalScrollBarEnabled(true);
+        editor.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        editor.setBackground(fill(0xff0e1621,STROKE,13));
+        editor.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(android.text.Editable s){if(!loadingEditor){dirty=true;caption();}}
+        });
+        filesPanel.addView(editor,new LinearLayout.LayoutParams(-1,0,1));gap(filesPanel,6);
+        HorizontalScrollView rail=new HorizontalScrollView(this);
+        LinearLayout actions=row();rail.addView(actions);
+        syncButton=button("Sync to phone",false,this::syncPhone);
+        for(Button item:new Button[]{button("Save",true,this::saveDocument),button("+ New",false,this::newDocument),
+                button("Ask Agy",false,this::useEditor),button("•••",false,this::studioMenu),syncButton,
+                button("Shell",false,()->{choose("Terminal");openTerminal(false);}),
+                button("Find",false,this::findText),button("Tab",false,()->editor.getText().insert(Math.max(0,editor.getSelectionStart()),"    ")),
+                button("Undo",false,()->editor.onTextContextMenuItem(android.R.id.undo)),
+                button("Redo",false,()->editor.onTextContextMenuItem(android.R.id.redo))}){
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-2,d(44));params.rightMargin=d(6);
+            actions.addView(item,params);
+        }
+        filesPanel.addView(rail);caption();refreshFolder();
+    }
+    private void caption(){
+        fileState.setText((dirty?"●  ":"")+(document.isEmpty()?"Untitled":document)+"   ·   "+editor.length()+" chars   ·   UTF-8");
+        fileState.setTextColor(dirty?0xffffcf85:DIM);
+    }
+    private void showDocument(String path,String value,String version){
+        loadingEditor=true;editor.setText(value);loadingEditor=false;
+        document=path;revision=version;dirty=false;caption();
+    }
+    private void notice(String message){
+        if(destroyed)return;
+        status.setText(message);Toast.makeText(this,message,Toast.LENGTH_LONG).show();
+    }
+    private void safeReplace(Runnable action){
+        if(studioBusy)return;
+        if(!dirty){action.run();return;}
+        new AlertDialog.Builder(this).setTitle("Discard unsaved edits?").setMessage(document.isEmpty()?"Untitled":document)
+            .setNegativeButton("Keep editing",null).setPositiveButton("Discard",(d,w)->action.run()).show();
+    }
+    private interface StudioJob { Runnable run()throws Exception; }
+    private void studioTask(String message,StudioJob task){
+        if(studioBusy)return;
+        studioBusy=true;status.setText(message);editor.setEnabled(false);
+        work.execute(()->{
+            Runnable finish;
+            try{finish=task.run();}
+            catch(Exception e){
+                String err=e instanceof IOException?e.getMessage():"Folder unavailable. Check the selected folder and Android access.";
+                finish=()->{restartOnSwitch=false;notice(err==null?"Could not open project.":err);};
+            }
+            Runnable result=finish;
+            ui.post(()->{if(!destroyed){
+                studioBusy=false;editor.setEnabled(true);status.setText("Files • "+currentProject());result.run();
+            }});
+        });
+    }
+    private String currentProject(){return links.focus().isEmpty()?"Workspace":links.focus();}
     private void refreshFolder(){
-        boolean saved=!links.tree().isEmpty();
-        unlinkFolder.setVisibility(saved?View.VISIBLE:View.GONE);
-        folderState.setText(saved?links.folderPath()+"  •  Agent and Shell can read and edit this folder. Try project ls.":
-            "Link a subfolder such as Download/agy/project. Agent and Shell can read and edit it. Content may go to your model.");
+        boolean sync=links.canSync();
+        folderState.setText((links.focus().isEmpty()?"⌂  ":"▣  ")+currentProject()+(sync?"   ·   Working copy":links.focus().isEmpty()&&!links.tree().isEmpty()?"   ·   Link: "+links.folder():""));
+        syncButton.setVisibility(sync?View.VISIBLE:View.GONE);
+    }
+    private void changeRoot(Runnable action){
+        if(busy||starting||installing||githubBusy||links.importing()){notice("Finish the running task before switching projects.");return;}
+        safeReplace(()->{
+            if(!hasTerminal()&&child==null&&acp==null){action.run();return;}
+            boolean restart=acp!=null;
+            new AlertDialog.Builder(this).setTitle("Switch project?")
+                .setMessage("Open terminals will stop. "+(restart?"A fresh Agent session will start in the selected folder.":"Reopen Shell to start in the new folder."))
+                .setNegativeButton("Cancel",null).setPositiveButton("Switch",(d,w)->{
+                    terminal.close();shell.close();stop("Switching project…");restartOnSwitch=restart;action.run();
+                }).show();
+        });
+    }
+    private boolean restartOnSwitch;
+    private void focused(String message){
+        if(engine!=null)engine.focus(links.focus().isEmpty()?null:new File(engine.defaultRoot(),links.focus()));
+        browserPath="";showDocument("","","");refreshFolder();notice(message);
+        if(restartOnSwitch){restartOnSwitch=false;startAgent();}
+    }
+    private void selectProject(String path){
+        changeRoot(()->studioTask("Opening project…",()->{
+            links.focus(path);return ()->focused("Active • "+currentProject());
+        }));
+    }
+    private void openPhone(){
+        if(studioBusy)return;
+        new AlertDialog.Builder(this).setTitle("Open phone folder")
+            .setMessage("Create a private working copy for Agent, Shell and Explorer. Files may go to the model. Use Sync to phone to review and save changes back. This replaces the current phone link.\n\nUp to 1,500 entries, 32 MiB total and 500 KiB per file. Generated folders, Git history, key files and .env are skipped.")
+            .setPositiveButton("Choose folder",(d,w)->{
+                try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                    .addFlags(WorkLinks.GRANTS|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION),101);}
+                catch(RuntimeException e){notice("No Android folder picker available.");}
+            }).setNegativeButton("Cancel",null).show();
+    }
+    private void browse(String path,boolean projects){
+        studioTask("Loading files…",()->{
+            DiskProject disk=projects?links.all():links.disk();
+            java.util.List<ProjectFiles.Entry> items=disk.list(path);
+            if(projects)items.removeIf(item->!item.directory);
+            return ()->{
+                if(!projects)browserPath=path;
+                String[] names=new String[items.size()];
+                for(int i=0;i<names.length;i++){
+                    ProjectFiles.Entry file=items.get(i);
+                    names[i]=(file.directory?"▸  ":"    ")+file.name;
+                }
+                AlertDialog.Builder sheet=new AlertDialog.Builder(this)
+                    .setTitle((projects?"Projects":"Explorer")+"  /  "+(path.isEmpty()?(projects?"Workspace":currentProject()):path))
+                    .setItems(names,(d,w)->{
+                        ProjectFiles.Entry item=items.get(w);
+                        if(item.directory)browse(item.id,projects);else safeReplace(()->loadDocument(item.id));
+                    }).setPositiveButton(path.isEmpty()&&projects?"Use workspace":"Focus here",(d,w)->{
+                        String root=projects?"":links.focus();selectProject(joinPath(root,path));
+                    }).setNeutralButton("+ Folder",(d,w)->askPath("New folder","Folder name","",name->{
+                        String sub=joinPath(path,name);
+                        studioTask("Creating folder…",()->{
+                            new ProjectFiles(projects?links.all():links.disk()).run("project_mkdir",new JSONObject().put("path",sub));
+                            return ()->browse(sub,projects);
+                        });
+                    }));
+                if(!path.isEmpty())sheet.setNegativeButton("Up",(d,w)->browse(path.substring(0,Math.max(0,path.lastIndexOf('/'))),projects));
+                sheet.show();
+            };
+        });
+    }
+    private String joinPath(String root,String path){return root.isEmpty()?path:path.isEmpty()?root:root+"/"+path;}
+    private void askPath(String title,String hint,String initial,java.util.function.Consumer<String> action){
+        EditText name=field(hint,true);name.setText(initial);name.setSelection(name.length());
+        new AlertDialog.Builder(this).setTitle(title).setView(name).setNegativeButton("Cancel",null)
+            .setPositiveButton("OK",(d,w)->{String value=name.getText().toString().trim();if(!value.isEmpty())action.accept(value);}).show();
+    }
+    private void loadDocument(String path){
+        studioTask("Reading "+path,()->{
+            byte[] data=links.disk().read(path);String version=ProjectFiles.digest(data),value=ProjectFiles.utf8(data);
+            return ()->showDocument(path,value,version);
+        });
+    }
+    private void newDocument(){
+        safeReplace(()->askPath("Create file in "+currentProject(),"Relative path",joinPath(browserPath,"new.txt"),path->{
+            studioTask("Creating file…",()->{
+                String version=links.edit("project_write",new JSONObject().put("path",path).put("content","")).getString("revision");
+                return ()->{showDocument(path,"",version);editor.requestFocus();};
+            });
+        }));
+    }
+    private void saveDocument(){
+        if(document.isEmpty())askPath("Save in "+currentProject(),"Relative file path",joinPath(browserPath,"note.txt"),this::saveAt);
+        else saveAt(document);
+    }
+    private void saveAt(String path){
+        String text=editor.getText().toString(),expected=revision;
+        studioTask("Saving…",()->{
+            JSONObject args=new JSONObject().put("path",path).put("content",text);
+            if(!expected.isEmpty())args.put("revision",expected);
+            String next=links.edit("project_write",args).getString("revision");
+            return ()->{document=path;revision=next;dirty=false;caption();notice("Saved • "+path);};
+        });
+    }
+    private void findText(){
+        askPath("Find in file","Find text","",q->{
+            String text=editor.getText().toString();int i=text.indexOf(q,Math.max(0,editor.getSelectionEnd()));
+            if(i<0)i=text.indexOf(q);
+            if(i<0){notice("No matches.");return;}
+            editor.requestFocus();editor.setSelection(i,i+q.length());
+        });
+    }
+    private void syncPhone(){
+        if(dirty){notice("Save your edits first.");return;}
+        studioTask("Checking changes…",()->{
+            ProjectMirror mirror=links.mirror();
+            java.util.Map<String,String> changes=mirror.changes();
+            return ()->{
+                if(changes.isEmpty()){notice("No changes to sync • "+mirror.skipped+" skipped");return;}
+                String[] paths=changes.keySet().toArray(new String[0]);
+                boolean[] include=new boolean[paths.length];Arrays.fill(include,true);
+                new AlertDialog.Builder(this).setTitle("Save to "+links.folder()+"? • "+mirror.skipped+" skipped")
+                    .setMultiChoiceItems(paths,include,(d,i,on)->include[i]=on).setNegativeButton("Cancel",null)
+                    .setPositiveButton("Sync selected",(d,w)->{
+                        for(int i=0;i<paths.length;i++)if(!include[i])changes.remove(paths[i]);
+                        if(changes.isEmpty())return;
+                        studioTask("Saving to phone…",()->{
+                            String result=mirror.publish(changes);
+                            return ()->new AlertDialog.Builder(this).setTitle("Sync result").setMessage(result).setPositiveButton("Done",null).show();
+                        });
+                    }).show();
+            };
+        });
+    }
+    private void studioMenu(){
+        String[] items={"Find in file","Reload saved file","Open single file","Save copy to phone","Open Shell here","Return to workspace","Link live phone folder","New folder in live link","Unlink phone folder","Command versions & licenses"};
+        new AlertDialog.Builder(this).setTitle("Files • "+currentProject()).setItems(items,(d,i)->{
+            if(i==0)findText();
+            if(i==1&&!document.isEmpty())safeReplace(()->loadDocument(document));
+            if(i==2)safeReplace(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE),83));
+            if(i==3)savePicker("text/plain",document.isEmpty()?"note.txt":new File(document).getName(),84);
+            if(i==4){choose("Terminal");openTerminal(false);}
+            if(i==5)selectProject("");
+            if((i==6||i==7)&&!links.focus().isEmpty()){notice("Return to workspace to use live folder commands.");return;}
+            if(i==6)pickFolder("");
+            if(i==7)newFolder();
+            if(i==8)new AlertDialog.Builder(this).setTitle("Unlink phone folder?")
+                .setMessage("Working copies stay on the device. Sync stops until you link the original folder again.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Unlink",(dlg,w)->linkFolder(null)).show();
+            if(i==9)new AlertDialog.Builder(this).setTitle("Android ARM64 tools")
+                .setMessage("GitHub CLI 2.108.0 • Git 2.56.1 • Bash 5.3.20\n\nRun gh --help, git help -a or busybox --list in Shell. For the full GitHub CLI, sign in separately with gh auth login --web. CLI credentials can be accessed by local processes.\n\nRead license notices in Shell with\ncat \"$AGY_TOOL_HOME/NOTICES.txt\"")
+                .setPositiveButton("Done",null).show();
+        }).show();
     }
     private void pickFolder(String create){
         pickFolder(create,"",false);
@@ -748,6 +970,7 @@ public final class MainActivity extends Activity {
         githubAdd=button("+ Add GitHub account",true,this::addGitHub);panel.addView(githubAdd);gap(panel,9);
         accountRows=column();panel.addView(accountRows);gap(panel,13);
         panel.addView(label("REPOSITORY",11,ACCENT,true));gap(panel,8);
+        panel.addView(label("Full CLI in Terminal → Shell. Sign in separately with gh auth login --web --git-protocol https. Use gh-linked for this tab’s saved account.",12,DIM,false));gap(panel,9);
         githubRepo=field("owner/repository or GitHub URL",true);panel.addView(githubRepo);gap(panel,7);
         LinearLayout actions=row();
         chooseRepo=button("Browse repos",false,()->pickRepo(1));
@@ -1020,6 +1243,7 @@ public final class MainActivity extends Activity {
     private void hideNotice(){if(hasTerminal()||starting||child!=null)return;RuntimeNotice.clear(this);stopService(new Intent(this,RuntimeNotice.class));}
 
     private void startAgent(){
+        if(studioBusy){notice("Wait for the file operation to finish.");return;}
         if(!connectTools.isChecked()){launch(false,false);return;}
         if(ToolBridgeService.running()){launch(false,true);return;}
         try{
@@ -1067,22 +1291,28 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 work.execute(()->read(active.getErrorStream(),ticket,false));
+                final ProjectScope scope=engine.focused()?new ProjectScope(engine.workspace()):null;
                 client=new AcpClient(active.getInputStream(),active.getOutputStream(),new AcpClient.Events(){
                     public void update(JSONObject u){ui.post(()->{if(!destroyed&&generation==ticket)updateChat(u);});}
                     public void permission(JSONObject d,AcpClient.Permission r){ui.post(()->{
                         if(destroyed)return;
                         if(generation!=ticket||reviewQueue.size()>=4){writes.execute(()->r.resolve(null));return;}
+                        if(scope!=null&&!scope.permits(d.optJSONObject("toolCall"))){
+                            writes.execute(()->r.resolve(PromptSettings.decline(d.optJSONArray("options"))));
+                            add("SYSTEM","This request has a file target outside the selected project or an unreadable path. Open the target project in Files.");
+                            return;
+                        }
                         reviewQueue.addLast(new Review(d,r));review();
                     });}
                     public void disconnected(String details){
                         ui.post(()->{if(!destroyed&&generation==ticket&&!starting){stop("Agent disconnected.");add("AGENT",details);}});
                     }
                 });
-                client.start(engine.workspace(),command,withTools);
+                client.start(engine.workspace(),command,withTools,engine.focused());
                 final AcpClient next=client;
                 ui.post(()->{
                     if(destroyed||generation!=ticket){active.destroy();if(!destroyed)work.execute(next::close);return;}
-                    acp=next;starting=false;status.setText("Local ACP connected");
+                    acp=next;starting=false;status.setText("Local ACP • "+currentProject());
                     add("SYSTEM",checks+"\n"+(withTools?ToolBridgeService.discovery():"Agent only • Android tools off"));
                     updateButtons();refreshTools();
                     if(withTools)ui.postDelayed(()->{
@@ -1108,7 +1338,7 @@ public final class MainActivity extends Activity {
         status.setText(acp!=null?"Local ACP connected":message);updateButtons();
     }
     private void openTerminal(boolean agent){
-        if(engine==null||installing||"login".equals(mode))return;
+        if(studioBusy||engine==null||installing||"login".equals(mode))return;
         if(agent&&(!supported()||!engine.installed()))return;
         boolean tools=connectTools.isChecked();
         if(tools&&!ToolBridgeService.running()){
@@ -1134,7 +1364,7 @@ public final class MainActivity extends Activity {
                 ui.post(()->{
                     if(destroyed||ticket!=slot.ticket){active.destroy();return;}
                     slot.process=active;slot.screen.begin(ticket,active);
-                    status.setText(agent?"Agy CLI   •   /model   /help":"Android sh   •   Private workspace");
+                    status.setText((agent?"Agy CLI":engine.nativeTools()?"Bash • Git • gh":"Android sh")+"  •  "+currentProject());
                     updateButtons();
                 });
                 slot.screen.pump(ticket,p);
@@ -1217,7 +1447,11 @@ public final class MainActivity extends Activity {
                 add("YOU",shown);
                 if("project_mkdir".equals(command.getKind())){
                     String parent=command.getBody(),path=command.getQuery();
-                    String relative=ProjectFiles.relative(links.folderPath(),parent,path);
+                    if(studioBusy){add("AGENT","Finish the project operation first.");return;}
+                    if(!links.focus().isEmpty()&&!parent.isEmpty()){
+                        add("AGENT","Working in "+currentProject()+". Use project mkdir "+path+" here or return to the workspace for another folder.");return;
+                    }
+                    String relative=ProjectFiles.relative(links.focus().isEmpty()?links.folderPath():links.focus(),parent,path);
                     if(relative==null){
                         String target=parent.isEmpty()?"a project subfolder":parent;
                         add("AGENT","Link "+target+" in Files once. Agent and Shell can read and edit the folder. Contents may go to your model.");
@@ -1384,7 +1618,7 @@ public final class MainActivity extends Activity {
         }
         String raw=tool==null?"":tool.optString("rawInput","");
         // If there is nothing inspectable, don't allow the action from this client.
-        JSONObject remember=PromptSettings.rememberRead(tool,options);
+        JSONObject remember=engine!=null&&engine.focused()?null:PromptSettings.rememberRead(tool,options);
         boolean safePreview=!raw.isEmpty()&&raw.length()<=32768&&!"null".equals(raw);
         showPending=()->{
             if(destroyed||activeReview!=item||item.answered)return;

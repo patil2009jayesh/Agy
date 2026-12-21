@@ -8,8 +8,9 @@ mkdir -p .build/tests
 go build -trimpath -o .build/tests/pty tools/pty/main.go
 python3 test/test_pty.py
 go build -trimpath -o .build/tests/device-mcp tools/device_mcp.go
+python3 test/test_gh.py
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "$CP" -d .build/tests test/*.java
-for name in TestShell TestChannelFeed TestQuickCommand TestAcpTools TestGitHubAccess TestGitHubWorkspace TestProjectFiles TestToolBridge; do
+for name in TestShell TestChannelFeed TestQuickCommand TestAcpTools TestGitHubAccess TestGitHubWorkspace TestProjectFiles TestStudio TestToolBridge; do
     java -cp "$CP" "com.rkjstudio.antigravitymobile.$name"
 done
 if [[ $# -ge 1 ]]; then

@@ -1,18 +1,57 @@
-# Antigravity Mobile 0.9.0
+# Antigravity Mobile 1.0.0
 
 Independent ARM64 Android client for the official Antigravity CLI 1.6.1.
 
 ## ARM64 packages
 
-**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-0.9.0-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-0.9.0-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
+**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-1.0.0-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-1.0.0-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
 
-These 0.9.0 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
+These 1.0.0 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
 
 **Android 10 and newer** require a packaged build for the local agent. Do not update with the Android 9 APKs above. See the ARM64 instructions below to build with an authorized local engine.
 
 Update the same variant you installed previously. For 0.4.0 use Preview alongside the original installation because the signing certificate changed.
 
-See [GitHub and project folders](#github-and-project-folders) for the 0.9.0 GitHub connection, Shell commands, and Android Downloads support.
+## Mini IDE and folder focus
+
+**Files → Projects** opens the private workspace. Select an existing project, including one cloned from Shell, or tap **+ Folder** to create one. Tap **Focus here** to use that directory for Agent, Agy CLI, Bash, Explorer and the four project tools. Return with **Files → ••• → Return to workspace**. The selection survives app restart. Switching closes running terminals after confirmation and starts a fresh Agent session if an idle agent was connected.
+
+**Files → Open folder** opens Android's document picker. Select a project subfolder. Android supplies a document URI, so Agy creates a separate private working copy. **Explorer** browses it. Tap a file to edit, **+ New** to create, **Save** to write locally, or **Ask Agy** to review the selection. Swipe the toolbar for Find, Tab, Undo, Redo and Shell. A save checks whether the file changed since it was opened. Use **••• → Reload saved file** to see changes from the agent.
+
+**Sync to phone** lets you review changed paths, select the files to export and check the result. It skips conflicting revisions and never propagates deletions. New empty directories alone do not sync. Save edits before syncing. Reopening a phone folder imports a fresh copy and replaces the current phone link. It does not merge external changes into an old copy. The app retains private working copies. Select the top-level working copy again in Projects to sync after focusing a subdirectory.
+
+Phone imports and exports are bounded to 1,500 entries, 32 MiB total and 500 KiB per file. Generated folders such as node_modules and build, Git metadata, some key files and .env files are excluded. Review the skipped count. Keep your own backups and choose only projects suitable for processing by your model. Clone a Git repo directly in Shell to keep its history.
+
+**Folder focus is a working scope.** Project file operations reject traversal and symlinks. The app also checks declared file targets in ACP reviews and tells the agent to stay in the selected project. Shell processes and the CLI still run under the Android app UID. They can access other app-readable files. The directory is not an OS-level sandbox for untrusted code.
+
+## Native CLI
+
+Open **Terminal → Shell**. The signed APK includes GitHub CLI 2.108.0, Git 2.56.1 with HTTP and HTTPS helpers, Bash 5.3.20, ripgrep, curl, jq, make, tree, less, zip, unzip and BusyBox. Use `busybox --list` for the complete applet list and `busybox vi file.txt` to invoke one directly. Programs that require root, a compiler, SSH, a desktop browser or additional interpreters can require separate setup or be unavailable. The app does not include a Termux package manager.
+
+For the full GitHub CLI, sign in separately using the browser code shown by the CLI. Never paste your token into an agent prompt. This login is independent of the GitHub tab. The CLI can store credentials in its own configuration under the app-private home. Other processes with the same UID can access that home. Only use trusted projects and commands. Use `gh-full auth logout` to remove CLI login separately.
+
+```sh
+gh --version
+gh auth login --web --git-protocol https
+gh-full auth status
+gh auth setup-git
+gh repo clone OWNER/REPO
+cd REPO
+git status
+gh issue list --state all
+gh pr list
+gh run list
+```
+
+After cloning, open **Files → Projects → REPO → Focus here**. In a focused project, clones are placed under the current directory. Use `pwd` or `echo "$AGY_PROJECT_ROOT"` to check the active path. Shell accepts general CLI arguments. Chat text is sent to the agent unless it matches a direct shortcut.
+
+`gh-full` always invokes the native GitHub CLI. `gh-linked` always selects the older connected-repo commands. `gh` forwards general commands to the native CLI and keeps `ls`, `cat`, `stage`, `log` and argument-free `repo clone` as linked shortcuts with the bridge enabled. Overlapping commands such as `gh repo view` use the native session after CLI login. Restart Shell after changing the linked account.
+
+### Tool sources and verification
+
+The installer extracts executables from the signed APK. No command binaries are downloaded on app startup. Package URLs and SHA-256 hashes are pinned in [android-tools.lock](scripts/android-tools.lock). [android-tools.py](scripts/android-tools.py) verifies the packages, resolves ELF dependencies, checks 16 KiB load segment alignment, and adapts Git and make's Termux shell path to Android's system shell. See the [Termux source recipes, upstream archives and patches](https://github.com/termux/termux-packages/tree/cb0e05f859dbd21a7f30bd898b26926a38af5ac6/packages) for the individual programs and their libraries. See `assets/commands/NOTICES.txt` in the APK or run `cat "$AGY_TOOL_HOME/NOTICES.txt"` in Shell for notices. Each independent program retains its own license.
+
+For an offline ARM64 smoke test use `python3 test/arm64_tools.py /path/to/qemu-aarch64 /path/to/aosp-system path/to/app.apk` with the AOSP 9 linker and Bionic libraries under bin/ and lib64/. This exercises the actual programs extracted from the given package. A phone is still needed to test the Android folder picker, account login, device policies and lifecycle.
 
 ## Set up access
 
@@ -28,7 +67,7 @@ Try `latest videos @handle` with the real handle, or use a public channel ID beg
 
 A follow-up like `go to his channel and list all latest videos` uses the last explicit channel handle or ID in this session. A search for a name alone does not identify a channel. Without a handle, Agy asks for one. Text chat has no automatic view of the app behind the bubble.
 
-## Direct search in 0.9.0
+## Direct search in 1.0.0
 
 Type a command in the bubble or Agent tab with the agent connected. Matching commands run locally by default. They do not need a screen snapshot or an ACP tool approval. The bubble collapses so you can see the target app. Other requests may still go to the model.
 
@@ -46,7 +85,7 @@ For names, grant optional **Setup → Device tools → WhatsApp contact search �
 
 The agent can also request **search_youtube** with a query. It opens results in YouTube or a browser and does not select or play a video. A repeated identical app launch or YouTube search review stops the current turn. Identical screen reads, clicks, text entries and swipes have a limit of three ACP reviews for each action in a turn. Live sharing and UI review rules still apply.
 
-## Shortcuts in 0.9.0
+## Shortcuts in 1.0.0
 
 - **Setup → Phone details** shows local battery temperature, network validation, ringer mode, media volume, power saver, display, RAM and storage. The compact readings refresh when you return to Setup. A plus beside battery means connected to power or full. A question mark beside a network means Android has not verified internet access.
 - **Setup → Open app** searches launcher entries by name or package, including when the agent is offline. This picker keeps the list on the phone.
@@ -97,12 +136,12 @@ For a smoke test, start the bridge and agent and ask for get_device_info. Open G
 1. Sign in from Setup. You can leave the agent connected while opening the CLI or shell.
 2. Open **Terminal**. If sign-in logs are visible, tap **Console**. Tap **Agy CLI** to start the actual interactive `agy --sandbox` process. It uses the same private HOME, sign-in state and working directory as ACP. It starts a separate conversation. Device tools registered by ACP are specific to that mode.
 3. Tap the terminal to type. The **/model** and **/help** shortcuts insert text. Press **Enter** to submit, use arrows and Tab to navigate, then Enter to confirm or Esc to dismiss. Available models and commands depend on your account and CLI version. Swipe the shortcut strip sideways for font sizing and control keys.
-4. **Shell** opens Android's interactive `/system/bin/sh` with a controlling PTY. Run `tty`, `stty size`, or `agy --help`. This shell runs under the app UID and can modify app files. Only enter trusted commands. There is no Termux package manager or bundled GNU userland.
+4. **Shell** opens interactive Bash with a controlling PTY. Run `tty`, `stty size`, or `agy --help`. This shell runs under the app UID and can modify app files. Only enter trusted commands. Use the native CLI guide above for included programs.
 5. **Stop** ends the active process. Switching tabs keeps it open while the Activity survives. Terminal output is held in memory. **Logs** displays sign-in and ACP diagnostics separately.
 
 The PTY relay is bundled for ARM64. It forwards keystrokes, window-size changes, and terminal output to a local xterm.js view. A working Android System WebView is required. The renderer has no web browsing or direct command-launch interface. The terminal uses only tools actually available to this app on Android.
 
-## Build 0.9.0 for ARM64
+## Build 1.0.0 for ARM64
 
 For a personal build with an authorized copy of the official Android ARM64 executable, follow the SDK and signing instructions below and run
 
@@ -114,7 +153,7 @@ Select the packaged APK matching your installed app. Updating in place requires 
 
 ## Android 17 ARM64
 
-For 0.9.0 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
+For 1.0.0 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
 
 ## Run on the phone
 
@@ -146,7 +185,7 @@ The default ACP session launches the bundled ARM64 stdio adapter from the APK na
 
 Enable **Connect device tools** before starting to connect the bridge automatically. Setup shows the handshake stage. “27 tools listed” records an authenticated tools/list request. Confirm model access separately with a real get_battery call. If initialization stalls, stop the agent, select **Use HTTP**, then restart the agent to try direct Streamable HTTP. Both transports use the same screen approval flow.
 
-The agent uses the private bin directory for a bash command-name symlink to Android /system/bin/sh. Only basic shell syntax is supported. The app checks read/write access with a disposable workspace file and runs a fixed shell probe before starting the agent. The agent's sandbox can impose additional restrictions.
+Bash is on PATH for the agent and terminal. Android sh provides a fallback if native tool setup fails. The app checks read/write access with a disposable workspace file and runs a fixed shell probe before starting the agent. The agent's sandbox can impose additional restrictions.
 
 The accessibility service requests window content only. Screen output is bounded to 300 visited nodes and depth 32, with individual text fields capped at 512 characters. UI chat responses are split into continuation cards. The visible history keeps the most recent 60 rows.
 
@@ -154,14 +193,14 @@ The accessibility service requests window content only. Screen output is bounded
 
 1. In **GitHub → Add GitHub account**, paste a personal access token. Leave the username blank for automatic detection. Both fine-grained and classic PATs work. Prefer a short-lived, repository-scoped fine-grained token with Contents read access. Add Issues or Pull requests read access for those views. Only branch publishing requires Contents write access.
 2. Tap **Browse repos** or paste an owner/repo, HTTPS repository URL or GitHub SSH clone address. Tap **Connect repo**. This checks access and shares that repository with the agent and terminal until disconnected. Switching accounts restores the selection saved for that account. Replacing the token clears that selection.
-3. In **Files → Link folder**, select a writable project subfolder such as **Download/agy/project** in Android's folder picker. The app saves the Android document-tree grant. If the system blocks the Downloads root, navigate into the subfolder. **Unlink** releases the grant. This is separate from the app-private shell workspace. A document tree is not mounted as a normal shell path.
+3. For the earlier live document link, return to the private workspace and choose **Files → ••• → Link live phone folder**. Select a writable project subfolder such as **Download/agy/project** in Android's folder picker. The app saves the Android document-tree grant. If the system blocks the Downloads root, navigate into the subfolder. **Unlink phone folder** releases the grant. A focused project takes precedence over this link. This is separate from the app-private shell workspace. A document tree is not mounted as a normal shell path.
 4. Leave **Connect device tools** on and start a new Agent or Shell session. In Agent, ask “Use github_read to summarize README.md in the connected repository” or “Use project_list and create GTA/assets with project_mkdir”. Agent and Shell can read the linked repository and read and edit files in the selected folder. Only link content you are comfortable sharing with the model. Removing access does not erase copies already imported or sent.
 
 **Quick commands** in Agent or bubble chat run locally, including `gh auth status`, `gh repo view`, `gh ls`, `gh cat README.md`, `gh issue list`, `gh pr list`, `gh log`, `project ls`, `project mkdir GTA` and `project cat GTA/notes.txt`. For longer text and subsequent pages use Shell or MCP. An explicit folder request such as “in downloads in agy in project create new folder named GTA” can use the linked subfolder. A different target requires selecting it first.
 
 ### Terminal and ACP
 
-Agy includes a small GitHub API client and a document-tree client. The `gh` command supports the subset below. There is no package installation step, native Git history or general GitHub CLI compatibility. Shell uses the app's selected account, repo and folder. Reopen the terminal after enabling tools. If the bridge has stopped, start it from Setup. The interactive CLI can use the same commands where its sandbox permits. The Agent tab registers the MCP tools directly.
+The table below covers the older connected commands only. For the GitHub rows use `gh-linked` to force the GitHub tab account, independently of native CLI login. Reopen the terminal after enabling tools. If the bridge has stopped, start it from Setup. The interactive CLI can use the same commands where its sandbox permits. The Agent tab registers the MCP tools directly.
 
 | Shell | Agent MCP | Result |
 | --- | --- | --- |
@@ -179,11 +218,11 @@ Use paths relative to the linked root. Reads return up to 16,000 characters per 
 
 **Import workspace snapshot** copies default branch files without Git history. The limit is 400 selected files and 12 MB total. The app skips APKs, AABs, signing stores, symlinks, submodules and files over 2.5 MB. Large imports can exhaust GitHub API limits. **Create or edit file on a branch** accepts a single file up to 500 KiB. Review the contents and message before committing. Publishing creates a new branch. The default branch is unchanged. Drafts and job progress only live in the current app process.
 
-The token stays in an Android Keystore-backed AES-GCM vault. It is never supplied as a model prompt or terminal variable. The shell gets a process-lifetime workspace key that can call only the ten workspace tools on the authenticated loopback bridge. Commands launched in this shell can also use those links. The vault cannot isolate a compromised same-UID runtime. Removing a profile does not revoke its PAT on GitHub.
+The GitHub tab token stays in an Android Keystore-backed AES-GCM vault. It is never supplied as a model prompt or terminal variable. The shell gets a process-lifetime workspace key that can call only the ten workspace tools on the authenticated loopback bridge. Commands launched in this shell can also use those links. The vault cannot isolate a compromised same-UID runtime. Removing a profile does not revoke its PAT on GitHub.
 
 ## Build
 
-Use Linux, npm, Go (tested with 1.27.5), JDK 21, curl, zip, sha256sum, Android SDK API 35 and Build Tools 35.0.1 (or set BUILD_TOOLS_VERSION=35.0.0). The build verifies Shizuku 13.1.5 AARs from Maven Central and uses npm ci with web/package-lock.json for the offline renderer. The existing shell build downloads and verifies pinned Maven dependencies including NanoHTTPD 2.3.1 and Kotlin 1.9.24. No Gradle project is required.
+Use Linux with Python 3.10+, dpkg-deb, readelf, Debian common-licenses, npm, Go (tested with 1.27.5), JDK 21, curl, zip, sha256sum, Android SDK API 35 and Build Tools 35.0.1 (or set BUILD_TOOLS_VERSION=35.0.0). The build verifies Shizuku 13.1.5 AARs from Maven Central and uses npm ci with web/package-lock.json for the offline renderer. The existing shell build downloads and verifies pinned Maven dependencies including NanoHTTPD 2.3.1 and Kotlin 1.9.24. No Gradle project is required.
 
 ```sh
 export ANDROID_SDK_ROOT=/path/to/sdk

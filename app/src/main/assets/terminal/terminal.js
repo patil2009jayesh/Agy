@@ -53,5 +53,5 @@ window.receive=function(id,encoded){
     for(let i=0;i<data.length;i++)bytes[i]=data.charCodeAt(i);
     term.write(bytes);
 };
-term.write('\x1b[38;2;121;227;195mAgy CLI\x1b[0m   Interactive agent\r\n\r\nSelect Agy CLI above to start.\r\nUse /model to choose a model.\r\nUse /help for available commands.\r\n\r\nShell opens Android sh in your workspace.\r\n');
+term.write('\x1b[38;2;121;227;195mAgy CLI\x1b[0m   Interactive agent\r\n\r\nSelect Agy CLI above to start.\r\nUse /model to choose a model.\r\nUse /help for available commands.\r\n\r\nShell opens Bash in the active project.\r\nTry git --version, gh --help or busybox --list.\r\nFiles opens a folder for Agent and Shell.\r\n');
 requestAnimationFrame(measure);

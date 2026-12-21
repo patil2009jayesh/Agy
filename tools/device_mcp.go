@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -50,12 +51,53 @@ func relay(client *http.Client, token string, line []byte) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// Keep the original broker shortcuts. A native gh login takes precedence for
+// overlapping commands. gh-full and gh-linked also work without any guessing.
+func useNative(args []string) bool {
+	if len(args) == 0 {
+		return true
+	}
+	switch args[0] {
+	case "ls", "cat", "stage", "log":
+		return false
+	}
+	if os.Getenv("AGY_WORKSPACE_KEY") == "" {
+		return true
+	}
+	if len(args) == 2 {
+		switch args[0] + " " + args[1] {
+		case "repo clone":
+			return false
+		case "auth status", "repo list", "repo view", "pr list", "issue list":
+			if os.Getenv("GH_TOKEN") != "" || os.Getenv("GITHUB_TOKEN") != "" {
+				return true
+			}
+			if _, err := os.Stat(filepath.Join(os.Getenv("GH_CONFIG_DIR"), "hosts.yml")); err == nil {
+				return true
+			}
+			return os.Getenv("AGY_LINKED_REPO") != "1"
+		}
+	}
+	return true
+}
+
 func main() {
 	token := os.Getenv("AGY_DEVICE_TOKEN")
 	os.Unsetenv("AGY_DEVICE_TOKEN")
 	client := &http.Client{Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true},
 		Timeout: 29 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	name := filepath.Base(os.Args[0])
+	if name == "gh" && os.Getenv("AGY_GH_CLI") != "" && useNative(os.Args[1:]) {
+		binary := os.Getenv("AGY_GH_CLI")
+		os.Unsetenv("AGY_WORKSPACE_KEY")
+		if err := syscall.Exec(binary, append([]string{"gh"}, os.Args[1:]...), os.Environ()); err != nil {
+			fmt.Fprintln(os.Stderr, "GitHub CLI launch failed:", err)
+			os.Exit(1)
+		}
+	}
+	if name == "gh-linked" {
+		name = "gh"
+	}
 	if name == "gh" || name == "project" {
 		if err := command(client, name, os.Args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, clean(err.Error()))

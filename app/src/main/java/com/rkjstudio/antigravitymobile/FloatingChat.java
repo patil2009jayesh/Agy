@@ -33,7 +33,7 @@ final class FloatingChat {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final WindowManager.LayoutParams params=new WindowManager.LayoutParams();
     private final LinearLayout panel;
-    private static final int MINT=0xff85f1d1, INK=0xff101927, MUTED=0xffacbbd1, GOLD=0xffffcf87;
+    private static final int ACCENT=0xffb6baff, INK=0xff191931, MUTED=0xffb2b4c2, GOLD=0xffffcf87;
     private static final int CHAT=0, ONCE=1, LIVE=2;
     private int mode=CHAT;
     private final Button icon,send,liveBar,liveReview;
@@ -81,7 +81,7 @@ final class FloatingChat {
     }
     private Button key(String name,Runnable action){
         Button b=new Button(app);b.setAllCaps(false);b.setText(name);b.setTextSize(13);
-        b.setTextColor(0xffddf9f6);b.setBackground(bg(0xff213743,12));b.setPadding(0,0,0,0);
+        b.setTextColor(0xffebeaff);b.setBackground(bg(0xff33344a,12));b.setPadding(0,0,0,0);
         b.setStateListAnimator(null);b.setMinWidth(0);b.setMinimumWidth(0);b.setFilterTouchesWhenObscured(true);
         b.setOnClickListener(v->action.run());return b;
     }
@@ -140,14 +140,14 @@ final class FloatingChat {
             }
         };
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(gradient(0xff172c36,0xff111826,26,0xff375461));
+        panel.setBackground(gradient(0xff222330,0xff17181d,26,0xff434557));
         panel.setPadding(dp(12),dp(8),dp(12),dp(12));panel.setElevation(dp(8));
         LinearLayout row=new LinearLayout(app);row.setGravity(Gravity.CENTER_VERTICAL);panel.addView(row);
-        ImageView mark=new ImageView(app);mark.setImageDrawable(glyph("spark",MINT,22));
-        mark.setBackground(bg(0xff20423f,16));row.addView(mark,dp(32),dp(32));
+        ImageView mark=new ImageView(app);mark.setImageDrawable(glyph("spark",ACCENT,22));
+        mark.setBackground(bg(0xff31324c,16));row.addView(mark,dp(32),dp(32));
         LinearLayout brand=new LinearLayout(app);brand.setOrientation(LinearLayout.VERTICAL);
         brand.setPadding(dp(9),0,0,0);title=label("Agy",17,-1);title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        status=label("",11,MINT);brand.addView(title);brand.addView(status);
+        status=label("",11,ACCENT);brand.addView(title);brand.addView(status);
         row.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
         action(row,"expand","Open full chat",()->{collapse();host.expand();});
         action(row,"hide","Minimize",this::collapse);
@@ -156,7 +156,7 @@ final class FloatingChat {
         output.setTextSize(15);output.setLineSpacing(dp(3),1);output.setTextIsSelectable(true);
         output.setPadding(dp(6),dp(12),dp(6),dp(12));scroll.addView(output);
         panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout picker=new LinearLayout(app);picker.setBackground(bg(0xff0c1420,16));
+        LinearLayout picker=new LinearLayout(app);picker.setBackground(bg(0xff121317,16));
         String[] names={"Chat","Once","Live"};
         for(int i=0;i<modes.length;i++){
             final int choice=i;
@@ -165,7 +165,7 @@ final class FloatingChat {
         panel.addView(picker);
         hint=label("",12,MUTED);hint.setPadding(dp(5),dp(6),dp(4),dp(6));panel.addView(hint);
         LinearLayout controls=new LinearLayout(app);controls.setGravity(Gravity.CENTER_VERTICAL);
-        controls.setPadding(0,dp(4),dp(4),dp(4));controls.setBackground(bg(0xff212f40,20));
+        controls.setPadding(0,dp(4),dp(4),dp(4));controls.setBackground(bg(0xff292b33,20));
         panel.addView(controls);
         action(controls,"mic","Voice draft",()->{collapse();host.voice();});
         draft=new EditText(app);draft.setHint("Ask Agy");draft.setTextSize(15);draft.setBackground(null);
@@ -181,8 +181,8 @@ final class FloatingChat {
         mode=next;
         for(int i=0;i<modes.length;i++){
             boolean chosen=mode==i;
-            modes[i].setSelected(chosen);modes[i].setTextColor(chosen?(i==LIVE?GOLD:MINT):MUTED);
-            modes[i].setBackground(bg(!chosen?0:i==LIVE?0xff483528:0xff1d3d40,14));
+            modes[i].setSelected(chosen);modes[i].setTextColor(chosen?(i==LIVE?GOLD:ACCENT):MUTED);
+            modes[i].setBackground(bg(!chosen?0:i==LIVE?0xff483528:0xff333451,14));
         }
         hint.setTextColor(mode==LIVE?GOLD:MUTED);
         hint.setText(mode==CHAT?"Text only":mode==ONCE?"Send visible text to AI once":
@@ -292,7 +292,7 @@ final class FloatingChat {
     }
     private void shortcuts(){
         LinearLayout menu=new LinearLayout(app);menu.setOrientation(LinearLayout.VERTICAL);
-        menu.setBackground(bg(0xff102732,16));menu.setPadding(dp(6),dp(6),dp(6),dp(6));
+        menu.setBackground(bg(0xff252637,16));menu.setPadding(dp(6),dp(6),dp(6),dp(6));
         menu.addView(key("Open chat",this::open));
         menu.addView(key("Ask about screen",()->{select(ONCE);open();}));
         menu.addView(key("Voice draft",()->{collapse();host.voice();}));
@@ -308,7 +308,7 @@ final class FloatingChat {
     }
     void message(String text){
         if(transcript.length()>0)transcript.append("\n\n");
-        speaker("YOU",0xffb7b4ff);transcript.append(text).append("\n\n");speaker("AGY",MINT);
+        speaker("YOU",0xffb7b4ff);transcript.append(text).append("\n\n");speaker("AGY",ACCENT);
         if(transcript.length()>24000)transcript.delete(0,transcript.length()-24000);
         render();
     }
@@ -329,12 +329,12 @@ final class FloatingChat {
             try{wm.updateViewLayout(liveRow,params);}catch(RuntimeException e){endLive();return;}
         }
         status.setText(review?"Review request":waiting?"Thinking…":"Connected");
-        status.setTextColor(review?GOLD:MINT);
-        int top=review?GOLD:waiting?0xffc6bdff:unread?0xffabdcff:MINT;
-        icon.setBackground(gradient(top,waiting?0xff908aed:0xff62c9d5,28,0xffd4fff6));
+        status.setTextColor(review?GOLD:ACCENT);
+        int top=review?GOLD:waiting?0xffc6bdff:unread?0xffabdcff:ACCENT;
+        icon.setBackground(gradient(top,waiting?0xff908aed:0xff9387eb,28,0xffe3e4ff));
         icon.setCompoundDrawables(glyph(review?"expand":waiting?"terminal":unread?"agent":"spark",INK,30),null,null,null);
         icon.setContentDescription(review?"Review request":waiting?"Agy working":unread?"Read Agy reply":"Open Agy chat. Hold for shortcuts.");
-        send.setBackground(bg(waiting||review||mode==LIVE?GOLD:MINT,16));
+        send.setBackground(bg(waiting||review||mode==LIVE?GOLD:ACCENT,16));
         send.setText(review?"Review":waiting?"Cancel":mode==LIVE?"Share live":mode==ONCE?"Share once":"Send");
     }
     void close(){

@@ -22,8 +22,8 @@ import java.util.regex.*;
 import org.json.*;
 
 public final class MainActivity extends Activity {
-    private static final int BG=0xff0b1019, CARD=0xff151e2c, STROKE=0xff2b394b,
-        INK=0xffeaf0f6, DIM=0xffa7b8cb, ACCENT=0xff7fe8cf, DEEP=0xff092520;
+    private static final int BG=0xff101114, CARD=0xff1b1c21, STROKE=0xff33353d,
+        INK=0xfff3f3f6, DIM=0xffaaacb8, ACCENT=0xffb6baff, DEEP=0xff1b1b3d;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final ExecutorService work=Executors.newCachedThreadPool();
     private final ExecutorService writes=Executors.newSingleThreadExecutor();
@@ -45,7 +45,10 @@ public final class MainActivity extends Activity {
     private String stagedGitHub="", stagedFor="";
     private boolean githubBusy;
     private LinearLayout root,content,tabs,home,chat,console,chatRows;
-    private TextView status,output,lastAgent;
+    private TextView status,output,lastAgent,pageTitle;
+    private LinearLayout welcome;
+    private Button connectChat,jump;
+    private boolean atBottom=true;
     private LinearLayout logs;
     private DebugPanel debugPanel;
     private Uri captureUri;
@@ -144,10 +147,10 @@ public final class MainActivity extends Activity {
         Button b=new Button(this);b.setText(text);b.setTextColor(main?DEEP:INK);b.setTextSize(13);b.setAllCaps(false);
         b.setMinHeight(d(48));b.setMinWidth(0);b.setMinimumWidth(0);pad(b,13,5);b.setBackground(fill(main?ACCENT:CARD,main?0:STROKE,10));
         b.setTextColor(new android.content.res.ColorStateList(
-            new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{0xff8192a6,main?DEEP:INK}));
+            new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{0xff90919c,main?DEEP:INK}));
         b.setStateListAnimator(null);
-        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x335cc6bd),
-            fill(main?ACCENT:0xff202d3e,0,14),null));
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33b6baff),
+            fill(main?ACCENT:0xff292b33,0,14),null));
         b.setOnClickListener(v->action.run());return b;
     }
     private android.graphics.drawable.Drawable glyph(String name,int tint){
@@ -178,7 +181,7 @@ public final class MainActivity extends Activity {
     private void dashboard(LinearLayout setup){
         LinearLayout box=column();pad(box,12,14);
         android.graphics.drawable.GradientDrawable background=new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,new int[]{0xff173936,0xff142532,0xff1b243b});
+            GradientDrawable.Orientation.TL_BR,new int[]{0xff2e2946,0xff23263a,0xff192d34});
         background.setCornerRadius(d(22));box.setBackground(background);
         LinearLayout line=row();box.addView(line);
         powerValue=metric(line,"Battery");networkValue=metric(line,"Network");spaceValue=metric(line,"Free space");
@@ -239,7 +242,7 @@ public final class MainActivity extends Activity {
         }
     };
     private LinearLayout section(LinearLayout parent,String title){
-        LinearLayout box=column();pad(box,15,14);box.setBackground(fill(CARD,STROKE,18));
+        LinearLayout box=column();pad(box,15,14);box.setBackground(fill(CARD,0,22));
         parent.addView(box);gap(parent,14);box.addView(label(title,18,INK,true));gap(box,7);
         return box;
     }
@@ -369,20 +372,28 @@ public final class MainActivity extends Activity {
             v.setPadding(a.left,a.top,a.right,Math.max(a.bottom,b.bottom));return i;
         });
         setContentView(root);
-        LinearLayout top=column();pad(top,17,9);
-        LinearLayout brand=row();
-        brand.addView(label("Antigravity",21,INK,true),new LinearLayout.LayoutParams(0,-2,1));
-        badge=label("LOCAL",10,ACCENT,true);pad(badge,10,6);
-        badge.setBackground(fill(0xff123631,0,16));brand.addView(badge);top.addView(brand);
-        gap(top,4);status=label("On device   •   Android "+Build.VERSION.RELEASE+"   /   ARM64",12,DIM,false);top.addView(status);
-        root.addView(top);
-        tabs=row();tabs.setBackgroundColor(0xff111927);pad(tabs,4,5);
+        LinearLayout top=row();pad(top,17,7);
+        LinearLayout titles=column();
+        pageTitle=label("Antigravity",19,INK,true);
+        titles.addView(pageTitle);gap(titles,2);
+        status=label("On device",12,DIM,false);status.setSingleLine();
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titles.addView(status);titles.setPadding(0,0,d(8),0);
+        top.addView(titles,new LinearLayout.LayoutParams(0,-2,1));
+        badge=label("",12,ACCENT,true);pad(badge,11,7);
+        badge.setGravity(Gravity.CENTER);
+        LinearLayout info=row();info.setMinimumHeight(d(48));info.addView(badge);
+        info.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Session details")
+            .setMessage(status.getText()+"\n\n"+(diagnostic.isEmpty()?"Start the local agent to see session details.":diagnostic))
+            .setNeutralButton("Setup",(dlg,i)->choose("Setup")).setPositiveButton("Close",null).show());
+        info.setTooltipText("Session details");top.addView(info);root.addView(top);
+        tabs=row();tabs.setBackgroundColor(BG);pad(tabs,6,5);
         content=column();root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         home=column();ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);home.addView(scroll,new LinearLayout.LayoutParams(-1,-1));
         LinearLayout setup=column();pad(setup,14,6);scroll.addView(setup);dashboard(setup);
 
         LinearLayout h=section(setup,"Local agent");
-        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 1.0.4",12,ACCENT,true));gap(h,8);
+        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 1.0.5",12,ACCENT,true));gap(h,8);
         if(engine==null || !engine.bundled() || !supported()){h.addView(label(engineHelp(),13,DIM,false));gap(h,10);}
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,6);
         go=button("Start agent",true,this::startAgent);
@@ -401,25 +412,61 @@ public final class MainActivity extends Activity {
         h.addView(label("Pending agent requests wait for Review. Turn off for popups. Existing Android grants are reused.",12,DIM,false));
         gap(h,8);h.addView(button("Set up access",false,this::accessSetup));
         createTools(setup);createExtras(setup);
-        chat=column();pad(chat,12,6);chatScroll=new ScrollView(this);chatScroll.setFillViewport(true);
-        chatRows=column();chatScroll.addView(chatRows);chat.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));
-        add("AGY","Start the agent from Setup. Tap + for phone tools, files and message drafts.");
+        chat=column();pad(chat,12,3);
+        FrameLayout viewport=new FrameLayout(this);
+        chatScroll=new ScrollView(this);chatScroll.setFillViewport(true);
+        chatScroll.setVerticalScrollBarEnabled(false);
+        chatRows=column();chatRows.setGravity(Gravity.CENTER_VERTICAL);chatScroll.addView(chatRows);
+        viewport.addView(chatScroll,new FrameLayout.LayoutParams(-1,-1));
+        jump=icon("send","Jump to latest",false,()->{atBottom=true;chatScroll.smoothScrollTo(0,chatRows.getHeight());});
+        jump.setRotation(180);jump.setElevation(d(4));jump.setVisibility(View.GONE);
+        FrameLayout.LayoutParams anchor=new FrameLayout.LayoutParams(d(48),d(48),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        anchor.bottomMargin=d(8);viewport.addView(jump,anchor);
+        chat.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
+        chatScroll.setOnScrollChangeListener((v,x,y,ox,oy)->{
+            int distance=chatRows.getHeight()-chatScroll.getHeight()-y;
+            atBottom=distance<=d(48);
+            jump.setVisibility(distance>d(110)?View.VISIBLE:View.GONE);
+        });
+        chatRows.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(atBottom&&b!=ob)followChat();});
+        chatScroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(atBottom&&b!=ob)followChat();});
+        welcome=column();welcome.setGravity(Gravity.CENTER_HORIZONTAL);pad(welcome,8,14);
+        ImageView mark=new ImageView(this);mark.setImageDrawable(glyph("spark",ACCENT));pad(mark,12,12);
+        GradientDrawable halo=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff393452,0xff202332});
+        halo.setCornerRadius(d(30));mark.setBackground(halo);welcome.addView(mark,d(60),d(60));
+        gap(welcome,18);TextView greeting=label("What can I help with?",25,INK,true);
+        greeting.setGravity(Gravity.CENTER);welcome.addView(greeting);gap(welcome,22);
+        suggestion("files","Explore my project","Explain this project’s structure and where to start. Don’t change any files.",0xffb6baff);
+        suggestion("terminal","Review my code","Review my code for bugs and suggest fixes. Ask which file to review first.",0xff8fe0cb);
+        suggestion("setup","Check my phone","Check my battery, network and available storage.",0xffffc593);
+        chatRows.addView(welcome);
+        connectChat=button("Start agent",true,()->{if(go.isEnabled())startAgent();else choose("Setup");});
+        chat.addView(connectChat,new LinearLayout.LayoutParams(-1,-2));
         reviewButton=button("Review pending request",false,this::openPending);
         reviewButton.setVisibility(View.GONE);chat.addView(reviewButton);
         gap(chat,7);
-        LinearLayout composer=column();pad(composer,6,5);composer.setBackground(fill(CARD,STROKE,21));
-        ask=field("Message Agy",false);ask.setTextSize(16);ask.setMaxLines(4);ask.setBackground(null);pad(ask,10,9);
+        LinearLayout composer=column();pad(composer,7,6);composer.setBackground(fill(0xff202127,STROKE,26));
+        ask=field("Message Agy",false);ask.setTextSize(16);ask.setMaxLines(4);ask.setBackground(null);pad(ask,11,9);
+        ask.setOnFocusChangeListener((v,focused)->composer.setBackground(fill(0xff202127,focused?0xff626488:STROKE,26)));
+        ask.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         composer.addView(ask);
         LinearLayout controls=row();
         controls.addView(icon("add","Quick actions",false,this::shortcuts),new LinearLayout.LayoutParams(d(48),d(48)));
         controls.addView(new View(this),new LinearLayout.LayoutParams(d(6),1));
-        model=button("Model",false,this::pickModel);controls.addView(model);
+        model=button("Model",false,this::pickModel);model.setSingleLine();model.setMaxWidth(d(112));
+        model.setEllipsize(android.text.TextUtils.TruncateAt.END);pad(model,9,0);
+        model.setCompoundDrawablesWithIntrinsicBounds(null,null,glyph("hide",DIM),null);
+        controls.addView(model);
         controls.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
         controls.addView(icon("mic","Voice draft",false,this::voiceDraft),new LinearLayout.LayoutParams(d(48),d(48)));
         controls.addView(new View(this),new LinearLayout.LayoutParams(d(6),1));
         stopPrompt=icon("stop","Cancel turn",true,this::cancelTurn);
         send=icon("send","Send",true,this::prompt);
         for(Button b:new Button[]{stopPrompt,send})controls.addView(b,new LinearLayout.LayoutParams(d(48),d(48)));
+        for(int i=0;i<controls.getChildCount();i++){
+            View item=controls.getChildAt(i);
+            if(item instanceof Button)item.setBackground(ripple(item==send||item==stopPrompt?ACCENT:0,24));
+        }
         composer.addView(controls);chat.addView(composer);
 
         console=column();pad(console,7,4);
@@ -436,7 +483,7 @@ public final class MainActivity extends Activity {
         console.addView(head);gap(console,6);
         logs=column();console.addView(logs,new LinearLayout.LayoutParams(-1,0,1));
         openBrowser=button("Open sign-in link",false,this::launchSignIn);logs.addView(openBrowser);gap(logs,6);
-        consoleScroll=new ScrollView(this);consoleScroll.setBackground(fill(0xff0c1117,STROKE,10));
+        consoleScroll=new ScrollView(this);consoleScroll.setBackground(fill(0xff131418,STROKE,10));
         output=label("Sign-in and ACP logs appear here.",12,ACCENT,false);output.setTypeface(Typeface.MONOSPACE);output.setTextIsSelectable(true);pad(output,10,9);
         consoleScroll.addView(output);logs.addView(consoleScroll,new LinearLayout.LayoutParams(-1,0,1));gap(logs,8);
         LinearLayout cmd=row();input=field("One-time sign-in code",true);
@@ -444,7 +491,21 @@ public final class MainActivity extends Activity {
         createGitHub();
         for(View panel:new View[]{home,chat,accountPanel,console,filesPanel})content.addView(panel,new LinearLayout.LayoutParams(-1,-1));
         root.addView(tabs);
-        choose("Setup");
+        choose(engine!=null&&engine.installed()&&supported()&&prefs.getBoolean("setup90",false)?"Agent":"Setup");
+    }
+    private android.graphics.drawable.Drawable ripple(int color,int radius){
+        return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33b6baff),
+            fill(color,0,radius),fill(0xffffffff,0,radius));
+    }
+    private void suggestion(String iconName,String title,String draft,int tint){
+        Button action=button(title,false,()->{
+            appendDraft(draft);ask.requestFocus();
+            ask.post(()->getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(ask,0));
+        });
+        action.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);action.setTextSize(15);
+        action.setCompoundDrawablesWithIntrinsicBounds(glyph(iconName,tint),null,null,null);
+        action.setCompoundDrawablePadding(d(14));action.setBackground(ripple(CARD,18));
+        welcome.addView(action,new LinearLayout.LayoutParams(-1,d(54)));gap(welcome,8);
     }
     private void displayLogs(boolean show){
         Slot slot=selectedSlot;
@@ -469,27 +530,37 @@ public final class MainActivity extends Activity {
     }
     private void choose(String name){
         boolean changed=!view.equals(name);view=name;
+        pageTitle.setText("Agent".equals(name)?"Antigravity":name);
+        if(changed&&ask.hasFocus()){
+            ask.clearFocus();
+            getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(ask.getWindowToken(),0);
+        }
         View selected="Files".equals(name)?filesPanel:"Setup".equals(name)?home:"Agent".equals(name)?chat:"GitHub".equals(name)?accountPanel:console;
         for(int i=0;i<content.getChildCount();i++){
             View panel=content.getChildAt(i);panel.setVisibility(panel==selected?View.VISIBLE:View.GONE);
         }
-        if(changed){
+        if(changed&&android.animation.ValueAnimator.areAnimatorsEnabled()){
             selected.animate().cancel();
-            selected.setTranslationY(d(6));selected.setAlpha(.72f);
-            selected.animate().translationY(0).alpha(1).setDuration(150).start();
+            selected.setTranslationY(d(4));selected.setAlpha(.82f);
+            selected.animate().translationY(0).alpha(1).setInterpolator(new android.view.animation.DecelerateInterpolator()).setDuration(180).start();
         }
         if(selected==filesPanel)refreshFolder();
         if("Agent".equals(name)&&engine!=null)status.setText((acp!=null?"Agent • ":"Project • ")+currentProject());
         if(selected==console)displayLogs("login".equals(mode)||showLogs);
-        tabs.removeAllViews();
-        for(String t:new String[]{"Agent","Terminal","Files","GitHub","Setup"}){
-            boolean active=t.equals(name);
-            Button tab=button(t,false,()->choose(t));tab.setTextSize(11);pad(tab,0,5);
+        if(tabs.getChildCount()==0){
+            for(String t:new String[]{"Agent","Terminal","Files","GitHub","Setup"}){
+                Button tab=button(t,false,()->choose(t));tab.setTextSize(11);pad(tab,0,5);
+                tab.setCompoundDrawablePadding(d(4));tab.setSingleLine();
+                tabs.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
+            }
+        }
+        for(int i=0;i<tabs.getChildCount();i++){
+            Button tab=(Button)tabs.getChildAt(i);
+            String t=tab.getText().toString();boolean active=t.equals(name);
+            if(tab.getCompoundDrawables()[1]!=null&&tab.isSelected()==active)continue;
             tab.setSelected(active);tab.setTextColor(active?ACCENT:DIM);
-            tab.setBackground(fill(active?0xff1c393b:0,0,15));
+            tab.setBackground(ripple(active?0xff262739:0,18));
             tab.setCompoundDrawablesWithIntrinsicBounds(null,glyph(t.toLowerCase(java.util.Locale.ROOT),active?ACCENT:DIM),null,null);
-            tab.setCompoundDrawablePadding(d(3));
-            tabs.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
         }
         if(selected==home)phone.update(powerValue,networkValue,spaceValue);
         refreshGitHub();
@@ -660,7 +731,7 @@ public final class MainActivity extends Activity {
         editor.setGravity(Gravity.TOP|Gravity.START);editor.setMaxLines(Integer.MAX_VALUE);
         editor.setHorizontallyScrolling(true);editor.setHorizontalScrollBarEnabled(true);
         editor.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        editor.setBackground(fill(0xff0e1621,STROKE,13));
+        editor.setBackground(fill(0xff15161a,STROKE,13));
         editor.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
             public void onTextChanged(CharSequence s,int a,int b,int c){}
@@ -724,7 +795,7 @@ public final class MainActivity extends Activity {
         Button active=target.live()?phoneMode:target==StorageTarget.PROJECT?projectMode:workspaceMode;
         for(Button item:new Button[]{workspaceMode,phoneMode,projectMode}){
             item.setSelected(item==active);item.setTextColor(item==active?ACCENT:DIM);
-            item.setBackground(fill(item==active?0xff1c393b:CARD,item==active?0xff39796c:STROKE,12));
+            item.setBackground(fill(item==active?0xff31324c:CARD,item==active?0xff616693:STROKE,12));
         }
         folderState.setText(currentProject()+(sync?"   ·   Working copy":target.live()?"   ·   Direct save":"   ·   Private"));
         syncButton.setVisibility(sync?View.VISIBLE:View.GONE);
@@ -1231,7 +1302,12 @@ public final class MainActivity extends Activity {
         login.setEnabled(!hasTerminal()&&supported()&&ready&&!starting&&!open&&!installing);
         go.setEnabled(supported()&&ready&&!starting&&!open&&!installing);
         boolean live=starting||open||acp!=null;
-        badge.setText(busy?"WORKING":acp!=null?"CONNECTED":starting?"STARTING":"ON DEVICE");
+        badge.setText(busy?"Working…":acp!=null?"●  Online":starting?"Starting…":"Offline");
+        badge.setTextColor(busy||starting?ACCENT:acp!=null?0xff93e2c7:DIM);
+        badge.setBackground(fill(busy||starting?0xff2b2b42:acp!=null?0xff19302c:CARD,0,18));
+        connectChat.setVisibility(acp==null?View.VISIBLE:View.GONE);
+        connectChat.setText(starting?"Connecting…":go.isEnabled()?"Start agent":"Open setup");
+        connectChat.setEnabled(!starting);
         kill.setVisibility(live?View.VISIBLE:View.GONE);
         go.setVisibility(live?View.GONE:View.VISIBLE);
         login.setVisibility(live?View.GONE:View.VISIBLE);
@@ -1352,13 +1428,15 @@ public final class MainActivity extends Activity {
                 final AcpClient next=client;
                 ui.post(()->{
                     if(destroyed||generation!=ticket){active.destroy();if(!destroyed)work.execute(next::close);return;}
-                    acp=next;starting=false;status.setText("Local ACP • "+currentProject());
-                    add("SYSTEM",checks+"\n"+(withTools?ToolBridgeService.discovery():"Agent only • Android tools off"));
+                    acp=next;model.setText("Model");starting=false;status.setText("Local ACP • "+currentProject());
+                    diagnostic=checks+"\n"+(withTools?ToolBridgeService.discovery():"Agent only • Android tools off");
+                    if(checks.contains("failed")||checks.contains("unavailable"))add("SYSTEM",checks);
                     updateButtons();refreshTools();
                     if(withTools)ui.postDelayed(()->{
                         if(destroyed||generation!=ticket)return;
                         String state=ToolBridgeService.discovery();
-                        add("DEVICE TOOLS",state+(state.contains(" tools listed")?"":"\nIf tools stay missing, stop the agent and switch transport in Setup."));
+                        diagnostic=checks+"\n"+state;
+                        if(!state.contains(" tools listed"))add("DEVICE TOOLS",state+"\nIf tools stay missing, stop the agent and switch transport in Setup.");
                     },5000);
                 });
             }catch(Exception e){
@@ -1468,7 +1546,7 @@ public final class MainActivity extends Activity {
             busy=true;updateButtons();
             writes.execute(()->client.selectModel(ids[i]).whenComplete((result,e)->ui.post(()->{
                 if(destroyed||acp!=client)return;
-                busy=false;updateButtons();add("MODEL",e==null?labels[i]:error(e,"Model switch failed"));
+                busy=false;updateButtons();if(e==null)model.setText(labels[i]);add("MODEL",e==null?labels[i]:error(e,"Model switch failed"));
             })));
         }).show();
     }
@@ -1551,11 +1629,11 @@ public final class MainActivity extends Activity {
                 }
             }catch(RuntimeException ignored){}
         }
-        reviewLimit.reset();toolCalls.clear();lastAgent=null;add("YOU",shown);busy=true;updateButtons();
+        reviewLimit.reset();toolCalls.clear();finishReply();add("YOU",shown);busy=true;updateButtons();
         int j=generation;
         writes.execute(()->a.prompt(text).whenComplete((ok,e)->ui.post(()->{
             if(destroyed||generation!=j)return;
-            clearReviews();busy=false;lastAgent=null;updateButtons();
+            clearReviews();busy=false;finishReply();updateButtons();
             if(e!=null)add("AGENT",error(e,"Prompt failed."));
             else if(!"end_turn".equals(ok.optString("stopReason")))add("AGENT",ok.optString("stopReason","Finished"));
         })));
@@ -1573,18 +1651,19 @@ public final class MainActivity extends Activity {
             String chunk=plain(bits.optString("text"),Integer.MAX_VALUE);
             if(bubble!=null)bubble.append(chunk);
             for(int offset=0;offset<chunk.length();){
-                if(lastAgent.length()>=24000)lastAgent=add("ANTIGRAVITY  •  CONTINUED","");
+                if(lastAgent.length()>=24000){finishReply();lastAgent=add("ANTIGRAVITY  •  CONTINUED","");}
                 int end=Math.min(chunk.length(),offset+24000-lastAgent.length());
                 lastAgent.append(chunk,offset,end);
                 offset=end;
             }
             followChat();
         }else if(kind.equals("tool_call")||kind.equals("tool_call_update")){
-            lastAgent=null;
+            finishReply();
             String id=u.optString("toolCallId","");
             TextView line=toolCalls.get(id);
             if(line==null||line.getParent()==null){
-                line=label("",12,DIM,true);pad(line,10,6);chatRows.addView(line);
+                hideWelcome();line=label("",13,DIM,false);pad(line,10,7);
+                line.setMinHeight(d(40));line.setGravity(Gravity.CENTER_VERTICAL);line.setBackground(ripple(0,12));chatRows.addView(line);
                 if(!id.isEmpty())toolCalls.put(id,line);
                 trimRows();
             }
@@ -1592,10 +1671,11 @@ public final class MainActivity extends Activity {
             if(title.isEmpty())title=line.getTag()==null?"Device tool":line.getTag().toString();
             line.setTag(title);
             String state=u.optString("status","pending");
-            line.setTextColor("completed".equals(state)?ACCENT:"failed".equals(state)?0xffffaa94:DIM);
+            line.setTextColor("completed".equals(state)?DIM:"failed".equals(state)?0xffffaa94:DIM);
             String summary=title.replaceFirst("^Run mcp_android_device_","").replace('\n',' ');
             if(summary.length()>55)summary=summary.substring(0,52)+"…";
-            line.setText(summary+"   ·   "+state.replace('_',' '));
+            line.setText(("completed".equals(state)?"✓   ":"failed".equals(state)?"!   ":"•   ")+summary+
+                ("completed".equals(state)?"":"   ·   "+state.replace('_',' ')));
             final String detail=title;
             line.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Tool • "+state.replace('_',' '))
                 .setMessage(detail).setPositiveButton("Close",null).show());
@@ -1605,7 +1685,7 @@ public final class MainActivity extends Activity {
             if(a!=null)for(int i=0;i<Math.min(a.length(),18);i++){
                 JSONObject x=a.optJSONObject(i);if(x!=null)b.append("• ").append(x.optString("content")).append('\n');
             }
-            if(b.length()>0){lastAgent=null;add("PLAN",b.toString());}
+            if(b.length()>0){finishReply();add("PLAN",b.toString());}
         }
     }
     private void answer(Review item,String choice){
@@ -1690,7 +1770,7 @@ public final class MainActivity extends Activity {
         contactDraft.cancel();
         if(bubble!=null)bubble.close();
 
-        ++generation;starting=false;busy=false;mode="";browserUrl=null;
+        finishReply();++generation;starting=false;busy=false;mode="";browserUrl=null;
         lastChannel="";lookupId++;clearReviews();
         Process p=child;child=null;AcpClient a=acp;acp=null;
         work.execute(()->{if(p!=null)p.destroy();if(a!=null)a.close();});
@@ -1706,21 +1786,49 @@ public final class MainActivity extends Activity {
             if(who.equals("YOU"))bubble.message(text);
             if(who.equals("AGENT"))bubble.append(text+"\n");
         }
-        boolean mine=who.equals("YOU");
-        LinearLayout card=column();pad(card,13,11);card.setBackground(fill(mine?0xff183632:CARD,0,17));
-        LinearLayout heading=row();
-        heading.addView(label(plain(who,64),11,ACCENT,true),new LinearLayout.LayoutParams(0,-2,1));
-        card.addView(heading);gap(card,5);
-        TextView b=label(plain(text,64000),15,INK,false);b.setLineSpacing(d(2),1f);b.setTextIsSelectable(true);card.addView(b);
-        if(who.startsWith("ANTIGRAVITY")||who.equals("YOU")){
-            TextView copy=label("Copy",12,DIM,true);pad(copy,10,6);heading.addView(copy);
+        hideWelcome();
+        boolean mine=who.equals("YOU"),answer=who.startsWith("ANTIGRAVITY")||who.equals("AGENT");
+        if(mine)atBottom=true;
+        LinearLayout card=column();pad(card,mine?16:6,mine?12:5);
+        if(mine)card.setBackground(fill(0xff2a2b3b,0,21));
+        if(!mine&&!answer){
+            card.setBackground(fill(CARD,0,15));pad(card,13,11);
+            card.addView(label(plain(who,64),11,ACCENT,true));gap(card,5);
+        }
+        String raw=plain(text,64000);
+        TextView b=label(raw,answer||mine?16:14,answer||mine?INK:DIM,false);
+        b.setLineSpacing(d(4),1f);b.setTextIsSelectable(true);
+        b.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
+        b.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
+        if(answer&&!raw.isEmpty()){b.setTag(raw);b.setText(ChatStyle.render(raw));}
+        card.addView(b);
+        if(mine||answer){
+            TextView copy=label("Copy",12,DIM,true);
+            copy.setCompoundDrawablesWithIntrinsicBounds(glyph("copy",DIM),null,null,null);
+            copy.setCompoundDrawablePadding(d(5));copy.setGravity(Gravity.CENTER_VERTICAL);
+            copy.setMinHeight(d(36));copy.setBackground(ripple(0,12));pad(copy,3,0);
             copy.setOnClickListener(v->{
-                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Agy",b.getText()));
+                String value=b.getTag() instanceof String?(String)b.getTag():b.getText().toString();
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Agy",value));
                 copy.setText("Copied");copy.postDelayed(()->copy.setText("Copy"),1500);
             });
+            if(mine){
+                b.setOnLongClickListener(v->{copy.performClick();Toast.makeText(this,"Message copied",Toast.LENGTH_SHORT).show();return true;});
+                b.setTooltipText("Hold to copy");
+            }else card.addView(copy,new LinearLayout.LayoutParams(-2,-2));
         }
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=d(8);if(mine)lp.leftMargin=d(24);chatRows.addView(card,lp);
-        trimRows();followChat();return b;
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(mine?-2:-1,-2);
+        lp.bottomMargin=d(13);
+        if(mine){lp.gravity=Gravity.END;lp.setMarginStart(d(36));lp.topMargin=d(10);}
+        chatRows.addView(card,lp);trimRows();followChat();return b;
+    }
+    private void hideWelcome(){
+        if(welcome.getParent()!=null){chatRows.removeView(welcome);chatRows.setGravity(Gravity.TOP);}
+    }
+    private void finishReply(){
+        if(lastAgent==null)return;
+        String raw=lastAgent.getText().toString();
+        lastAgent.setTag(raw);lastAgent.setText(ChatStyle.render(raw));lastAgent=null;
     }
     private void trimRows(){
         while(chatRows.getChildCount()>60){
@@ -1731,11 +1839,11 @@ public final class MainActivity extends Activity {
     }
     private boolean followPending;
     private void followChat(){
-        if(followPending||chatRows.getHeight()-chatScroll.getHeight()-chatScroll.getScrollY()>d(100))return;
+        if(followPending||!atBottom)return;
         followPending=true;
         chatScroll.postOnAnimation(()->{
             followPending=false;
-            chatScroll.scrollTo(0,chatRows.getHeight());
+            if(atBottom&&welcome.getParent()==null)chatScroll.scrollTo(0,chatRows.getHeight());
         });
     }
     private static String plain(String s,int limit){

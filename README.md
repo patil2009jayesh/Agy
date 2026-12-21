@@ -1,12 +1,18 @@
-# Antigravity Mobile 1.0.4
+# Antigravity Mobile 1.0.5
 
 Independent ARM64 Android client for the official Antigravity CLI 1.6.1.
 
+## Chat in 1.0.5
+
+After setup, the app opens on Agent when the engine is installed. **Start agent** connects the session. The three suggested tasks fill in a draft for you to edit before sending. Use **+** for shortcuts and tap the model name to switch models.
+
+Tap the connection badge for diagnostics and tool discovery. Scroll up during a reply to pause following it, then tap the down arrow to return to the latest message. Finished replies format headings, bold text, lists and code. **Copy** keeps the original Markdown. Hold your own message to copy it.
+
 ## ARM64 packages
 
-**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-1.0.4-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-1.0.4-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
+**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-1.0.5-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-1.0.5-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
 
-These 1.0.4 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
+These 1.0.5 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
 
 **Android 10 and newer** require a packaged build for the local agent. Do not update with the Android 9 APKs above. See the ARM64 instructions below to build with an authorized local engine.
 
@@ -91,7 +97,7 @@ Try `latest videos @handle` with the real handle, or use a public channel ID beg
 
 A follow-up like `go to his channel and list all latest videos` uses the last explicit channel handle or ID in this session. A search for a name alone does not identify a channel. Without a handle, Agy asks for one. Text chat has no automatic view of the app behind the bubble.
 
-## Direct search in 1.0.4
+## Direct search in 1.0.5
 
 Type a command in the bubble or Agent tab with the agent connected. Matching commands run locally by default. They do not need a screen snapshot or an ACP tool approval. The bubble collapses so you can see the target app. Other requests may still go to the model.
 
@@ -109,7 +115,7 @@ For names, grant optional **Setup → Device tools → WhatsApp contact search �
 
 The agent can also request **search_youtube** with a query. It opens results in YouTube or a browser and does not select or play a video. A repeated identical app launch or YouTube search review stops the current turn. Identical screen reads, clicks, text entries and swipes have a limit of three ACP reviews for each action in a turn. Live sharing and UI review rules still apply.
 
-## Shortcuts in 1.0.4
+## Shortcuts in 1.0.5
 
 - **Setup → Phone details** shows local battery temperature, network validation, ringer mode, media volume, power saver, display, RAM and storage. The compact readings refresh when you return to Setup. A plus beside battery means connected to power or full. A question mark beside a network means Android has not verified internet access.
 - **Setup → Open app** searches launcher entries by name or package, including when the agent is offline. This picker keeps the list on the phone.
@@ -165,7 +171,7 @@ For a smoke test, start the bridge and agent and ask for get_device_info. Open G
 
 The PTY relay is bundled for ARM64. It forwards keystrokes, window-size changes, and terminal output to a local xterm.js view. A working Android System WebView is required. The renderer has no web browsing or direct command-launch interface. The terminal uses only tools actually available to this app on Android.
 
-## Build 1.0.4 for ARM64
+## Build 1.0.5 for ARM64
 
 For a personal build with an authorized copy of the official Android ARM64 executable, follow the SDK and signing instructions below and run
 
@@ -177,7 +183,7 @@ Select the packaged APK matching your installed app. Updating in place requires 
 
 ## Android 17 ARM64
 
-For 1.0.4 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
+For 1.0.5 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
 
 ## Run on the phone
 

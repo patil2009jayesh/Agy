@@ -27,10 +27,32 @@ data class QuickCommand(val kind:String,val query:String,val body:String="") {
         )
         private val bodyFirst=Regex("""(?i)^(?:send +)?(?:msg|message|text) +(.+) +to +(.+?) +(?:on|via|using) +$WA[.!]?$""")
         private val latest=Regex("""(?i)^(?:(?:go to (?:his|her|their|this|that|the) channel and |(?:yt|youtube) +)?(?:show |list |get )?(?:me )?(?:all )?(?:the )?(?:latest|recent) (?:videos|uploads))(?: +(?:from |of |by |on |for )?(@[a-z0-9_.-]{1,50}|UC[a-z0-9_-]{22}))?[?]?$""")
+        private val newFolder=Regex("""(?i)^((?:in +[a-z0-9_-]{1,80} +){0,12})(?:create|make) +(?:a +)?(?:new +)?folder +(?:named +|called +)?([a-z0-9_-]{1,80})(?: +where .+)?$""")
         private val statusCommand=Regex("""(?i)^(?:(?:use|check|show|tell me) +)?(?:my +)?(?:get_)?(battery|wi-?fi|network|audio|display|time)(?: +(?:status|level|info|bata|batao|check kar))?[?.!]?$""")
         @JvmStatic fun parse(input:String):QuickCommand? {
             val text=input.trim()
             if(text.length !in 4..2200 || text.any{it.isISOControl()})return null
+            if(text.startsWith("project mkdir ",true))return QuickCommand("project_mkdir",text.substring(14).trim())
+            newFolder.matchEntire(text)?.let {
+                val parent=it.groupValues[1].trim().split(Regex(" +")).filterIndexed { i,_ -> i%2==1 }
+                    .joinToString("/").replaceFirst(Regex("(?i)^downloads?(?=/|$)"),"Download")
+                return QuickCommand("project_mkdir",it.groupValues[2],parent)
+            }
+            for(prefix in listOf("gh cat ","gh ls ","project cat ","project ls ")){
+                if(text.startsWith(prefix,true)){
+                    val kind=if(prefix.startsWith("gh"))"github_read" else if(prefix=="project cat ")"project_read" else "project_list"
+                    return QuickCommand(kind,text.substring(prefix.length).trim())
+                }
+            }
+            when(text.lowercase()){
+                "gh auth status","github status" -> return QuickCommand("github_status","")
+                "gh repo view" -> return QuickCommand("github_repo","")
+                "gh issue list" -> return QuickCommand("github_activity","issues")
+                "gh pr list" -> return QuickCommand("github_activity","pulls")
+                "gh log" -> return QuickCommand("github_activity","commits")
+                "gh ls" -> return QuickCommand("github_read","")
+                "project ls" -> return QuickCommand("project_list","")
+            }
             bodyFirst.matchEntire(text)?.let {
                 val body=it.groupValues[1].trim()
                 val name=it.groupValues[2].trim()

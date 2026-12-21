@@ -9,6 +9,12 @@ public final class TestQuickCommand {
             throw new AssertionError(input+" produced "+c);
     }
     public static void main(String[] args)throws Exception{
+        check("in downloads in agy in project create new folder named GTA where wew will build smtg crazy now","project_mkdir","GTA","Download/agy/project");
+        check("in documents in demo make a folder called assets","project_mkdir","assets","documents/demo");
+        check("gh cat README.md","github_read","README.md","");
+        check("project mkdir GTA/assets","project_mkdir","GTA/assets","");
+        check("gh repo view","github_repo","","");
+        check("gh pr list","github_activity","pulls","");
         check("msg hi to shubham on WhatsApp","whatsapp","shubham","hi");
         check("Send message see you soon to Shubham Roy via WhatsApp","whatsapp","Shubham Roy","see you soon");
         check("go to his channel and list all latest videos","uploads","","");
@@ -40,6 +46,12 @@ public final class TestQuickCommand {
         choices.put(new JSONObject().put("kind","allow_always").put("optionId","no"));
         if(PromptSettings.decline(choices)!=null)throw new AssertionError("Ambiguous option");
         System.out.println("PASS: direct status commands, explicit rejection and ambiguous ACP options");
+        var option=new JSONObject().put("kind","allow_always").put("optionId","store").put("name","Remember this read");
+        var read=new JSONObject().put("kind","read");
+        if(PromptSettings.rememberRead(read,choices)!=null)throw new AssertionError();
+        choices.put(2,option);
+        if(PromptSettings.rememberRead(read,choices)!=option||PromptSettings.rememberRead(new JSONObject().put("kind","execute"),choices)!=null)
+            throw new AssertionError("Remember only explicit engine read options");
         ReviewLimit guard=new ReviewLimit();
         var raw=new JSONObject().put("package_name","com.google.android.youtube").put("toolSummary","Open YouTube");
         var request=new JSONObject().put("title","Run mcp_android_device_open_app").put("rawInput",raw);

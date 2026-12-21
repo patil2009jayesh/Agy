@@ -31,8 +31,42 @@ public final class TestToolBridge {
     public static void main(String[] args)throws Exception{
         LocalToolServer server=new LocalToolServer(KEY, name->name.equals("screen")?
             new JSONObject().put("error","accessibility_service_disabled"):new JSONObject().put("name",name));
+        server.setWorkspaceKey("shell-only");
+        server.setWorkspace((name,params)->new JSONObject().put("text",name+" "+params.optString("path","")+params.optString("kind","")));
         server.start(5000,true);
         try {
+            request("/api/screen","shell-only",null,403);
+            var requestFrame=new JSONObject().put("id",8).put("jsonrpc","2.0").put("method","tools/call");
+            var paramsForShell=new JSONObject().put("name","read_screen");
+            requestFrame.put("params",paramsForShell);
+            request("/mcp","shell-only",requestFrame.toString(),403);
+            paramsForShell.put("name","github_read").put("arguments",new JSONObject().put("repo","another/repo"));
+            request("/mcp","shell-only",requestFrame.toString(),200).getJSONObject("error");
+            for(var bad:new JSONObject[]{new JSONObject(),new JSONObject().put("path",42),new JSONObject().put("path","x").put("content","a".repeat(20001))}){
+                paramsForShell.put("name","project_write").put("arguments",bad);
+                request("/mcp","shell-only",requestFrame.toString(),200).getJSONObject("error");
+            }
+            for(String name:new String[]{"github_status","github_repo","github_read","github_import","project_list"}){
+                if(!rpc("tools/call",name).toString().contains(name))throw new AssertionError();
+            }
+            var base=java.nio.file.Path.of(".build/tests").toAbsolutePath();
+            for(String name:new String[]{"gh","project"})NativeEngine.alias(base,name,base.resolve("device-mcp"));
+            for(String test:new String[]{"gh auth status:github_status","gh repo view:github_repo","gh ls:github_read",
+                "gh cat README.md:github_read README.md","gh issue list:github_activity issues","gh pr list:github_activity pulls",
+                "gh log:github_activity commits","gh stage test:github_stage test","gh repo clone:github_import",
+                "project mkdir GTA:project_mkdir GTA","project ls:project_list","project cat demo:project_read demo",
+                "project write demo:project_write demo"}){
+                var parts=test.split(":");
+                var words=parts[0].split(" ");
+                words[0]=base.resolve(words[0]).toString();
+                var cli=new ProcessBuilder(words).redirectErrorStream(true);
+                cli.environment().put("AGY_WORKSPACE_KEY","shell-only");
+                var child=cli.start();
+                try(var input=child.outputWriter()){if(words[1].equals("stage")||words[1].equals("write"))input.write("hello");}
+                String text=new String(child.getInputStream().readAllBytes()).trim();
+                if(child.waitFor()!=0||!text.equals(parts[1]))throw new AssertionError(test+" got "+text);
+            }
+            System.out.println("PASS: gh and project shell dispatch, scoped key, schema validation");
             var pb=new ProcessBuilder(".build/tests/device-mcp");
             pb.environment().put("AGY_DEVICE_TOKEN",KEY);
             var process=pb.start();
@@ -49,8 +83,8 @@ public final class TestToolBridge {
                     var reply=new JSONObject(output.readLine());
                     if(reply.getInt("id")!=id)throw new AssertionError();
                     var result=reply.getJSONObject("result");
-                    if(method.equals("tools/list")&&(result.getJSONArray("tools").length()!=17||
-                        !server.getDiscovery().contains("17 tools listed")))throw new AssertionError();
+                    if(method.equals("tools/list")&&(result.getJSONArray("tools").length()!=27||
+                        !server.getDiscovery().contains("27 tools listed")))throw new AssertionError();
                     if(method.equals("tools/call")){
                         var data=new JSONObject(result.getJSONArray("content").getJSONObject(0).getString("text"));
                         if(id==5?!data.getString("error").equals("accessibility_service_disabled"):
@@ -67,7 +101,7 @@ public final class TestToolBridge {
             request("/mcp",KEY,"{bad",400);
             rpc("initialize","").getJSONObject("result").getJSONObject("capabilities").getJSONObject("tools");
             request("/mcp",KEY,"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}",202);
-            if(rpc("tools/list","").getJSONObject("result").getJSONArray("tools").length()!=17)throw new AssertionError();
+            if(rpc("tools/list","").getJSONObject("result").getJSONArray("tools").length()!=27)throw new AssertionError();
             for(String name:new String[]{"get_battery","get_wifi","read_screen","get_network","get_audio","get_display","get_time"}){
                 var result=rpc("tools/call",name).getJSONObject("result");
                 var data=new JSONObject(result.getJSONArray("content").getJSONObject(0).getString("text"));

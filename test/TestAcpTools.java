@@ -18,7 +18,7 @@ public class TestAcpTools {
         var reader=new BufferedReader(new InputStreamReader(new PipedInputStream(output)));
         try(var client=new AcpClient(input,output,new AcpClient.Events(){
             public void update(JSONObject update){}
-            public void permission(JSONObject details,AcpClient.Permission answer){answer.resolve(null);}
+            public void permission(JSONObject details,AcpClient.Permission answer){answer.resolve("save");}
             public void disconnected(String detail){}
         })){
             var ready=CompletableFuture.runAsync(()->{
@@ -53,6 +53,25 @@ public class TestAcpTools {
                 !"sample-id".equals(change.getJSONObject("params").getString("value")))throw new AssertionError();
             response.write((new JSONObject().put("id",change.getInt("id")).put("result",new JSONObject())+"\n").getBytes());
             response.flush();select.get(3,TimeUnit.SECONDS);
+            for(int turn=0;turn<2;turn++){
+                var result=client.prompt("List linked files");
+                var frame=new JSONObject(reader.readLine());
+                var blocks=frame.getJSONObject("params").getJSONArray("prompt");
+                if(blocks.length()!=2-turn||!blocks.getJSONObject(1-turn).getString("text").equals("List linked files")
+                    ||(turn==0&&!blocks.toString().contains("project_list"))||blocks.toString().contains("test-only"))
+                    throw new AssertionError("Workspace hint or credential leak");
+                var options=new org.json.JSONArray()
+                    .put(new JSONObject().put("kind","allow_always").put("name","Remember read").put("optionId","save"))
+                    .put(new JSONObject().put("kind","reject_once").put("optionId","no"));
+                var req=new JSONObject().put("sessionId","sample").put("options",options)
+                    .put("toolCall",new JSONObject().put("kind",turn==0?"read":"execute"));
+                response.write((new JSONObject().put("id","req").put("method","session/request_permission").put("params",req)+"\n").getBytes());
+                response.flush();
+                var outcome=new JSONObject(reader.readLine()).getJSONObject("result").getJSONObject("outcome");
+                if(!outcome.getString("outcome").equals(turn==0?"selected":"cancelled"))throw new AssertionError();
+                response.write((new JSONObject().put("id",frame.getInt("id")).put("result",new JSONObject())+"\n").getBytes());
+                response.flush();result.get(3,TimeUnit.SECONDS);
+            }
             response.close();
             System.out.println("PASS: ACP session/new attaches authenticated stdio MCP, HTTP fallback available");
         }

@@ -18,10 +18,11 @@ final class NativeEngine {
     static final String ARCHIVE_HASH="316fe3b2fea6c62c124439e29a1d789f4614c8aeedbb69b2ef06c007cc0ef3ba3bef9e29ffd39cdf8758426709bad707f70fcdd567a19f2d821be4760843d869";
     static final String ENGINE_HASH="4c28d2e559f92ef380ff5de411cfda87e7538dc3ad554a7f6c3f4f280f25f11a078bd84e5a8ae9527b03e3ee2a910964127e3952234058cb3b5dd9e7a10a1e1f";
     private static final long MAX_ARCHIVE=110L*1024*1024;
-    private final File root,bin,home,workspace,engine;
+    private final File root,bin,home,workspace,engine,helper;
     interface Status { void set(String message); }
     private final boolean bundled;
     NativeEngine(File dir,File packageBinary) throws IOException {
+        helper=packageBinary==null?null:new File(packageBinary.getParentFile(),"libdevicemcp.so");
         bundled=packageBinary!=null && packageBinary.isFile();
         root=new File(dir,"native-engine");bin=new File(root,"bin");
         home=new File(root,"home");workspace=new File(root,"workspace");
@@ -137,22 +138,38 @@ final class NativeEngine {
         return "App workspace: "+files+" • Shell: "+shell+" (basic commands only)";
     }
 
-    Process open(boolean login) throws Exception {
+    static void alias(Path bin,String command,Path executable)throws IOException{
+        Path link=bin.resolve(command);
+        if(Files.isSymbolicLink(link)){
+            if(Files.readSymbolicLink(link).equals(executable))return;
+            Files.delete(link);
+        }
+        Files.createSymbolicLink(link,executable);
+    }
+    private synchronized void workCommands(ProcessBuilder pb,boolean enabled)throws IOException{
+        if(!enabled||helper==null||!helper.canExecute())return;
+        for(String command:new String[]{"gh","project"})alias(bin.toPath(),command,helper.toPath());
+        pb.environment().put("AGY_WORKSPACE_KEY",ToolBridgeService.getWorkspaceKey());
+    }
+
+    Process open(boolean login,boolean withTools) throws Exception {
         if(!installed())throw new IOException("Install the Android engine first.");
         assertHash(engine,ENGINE_HASH);
         ProcessBuilder b=new ProcessBuilder(engine.getAbsolutePath(),"acp",login?"--login":"--sandbox");
         env(b);
+        workCommands(b,withTools&&!login);
         b.redirectErrorStream(login);
         return b.start();
     }
 
-    Process interactive(File relay,boolean cli,int cols,int rows)throws Exception{
+    Process interactive(File relay,boolean cli,int cols,int rows,boolean withTools)throws Exception{
         if(!relay.canExecute())throw new IOException("ARM64 terminal helper unavailable.");
         if(cli&&!installed())throw new IOException("Install the engine first.");
         if(installed())assertHash(engine,ENGINE_HASH);
         ProcessBuilder b=new ProcessBuilder(relay.getAbsolutePath(),Integer.toString(cols),
             Integer.toString(rows),cli?engine.getAbsolutePath():"/system/bin/sh",cli?"--sandbox":"-i");
         env(b);
+        workCommands(b,withTools);
         Map<String,String> vars=b.environment();
         vars.put("TERM","xterm-256color");
         vars.put("COLORTERM","truecolor");

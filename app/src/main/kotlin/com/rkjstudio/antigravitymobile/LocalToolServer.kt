@@ -28,6 +28,8 @@ class LocalToolServer(private val token: String, private val read: (String) -> J
 
     private val actions=DeviceActions.fields + mapOf("get_device_info" to "", "open_app" to "", "compose_message" to "", "draft_event" to "", "search_youtube" to "")
 
+    var workspace: WorkspaceHandler? = null
+    var workspaceKey: String? = null
     var liveRead:(()->JSONObject?)?=null
     var action: ((String, JSONObject) -> JSONObject)? = null
 
@@ -41,11 +43,12 @@ class LocalToolServer(private val token: String, private val read: (String) -> J
 
     override fun serve(session: IHTTPSession): Response {
         val h = session.headers
+        val supplied = h["x-agy-token"].orEmpty().toByteArray()
+        val shell = workspaceKey?.let { it.isNotEmpty() && MessageDigest.isEqual(it.toByteArray(), supplied) } == true
         if (session.remoteIpAddress != "127.0.0.1" || h["host"] != "127.0.0.1:8765" ||
-            h.containsKey("origin") || !MessageDigest.isEqual(token.toByteArray(),
-                h["x-agy-token"].orEmpty().toByteArray())) return fail(Status.FORBIDDEN, "forbidden")
+            h.containsKey("origin") || (if (shell) session.uri != "/mcp" else !MessageDigest.isEqual(token.toByteArray(), supplied))) return fail(Status.FORBIDDEN, "forbidden")
         return try {
-            if (session.uri == "/mcp") return mcp(session)
+            if (session.uri == "/mcp") return mcp(session,shell)
             if (session.method != Method.GET) return fail(Status.METHOD_NOT_ALLOWED, "get_required")
             val tool = tools.values.firstOrNull { session.uri == "/api/" + it.first }
                 ?: return fail(Status.NOT_FOUND, "unknown_endpoint")
@@ -60,7 +63,7 @@ class LocalToolServer(private val token: String, private val read: (String) -> J
     }
 
     // Stateless Streamable HTTP. No event stream or server-initiated messages.
-    private fun mcp(s: IHTTPSession): Response {
+    private fun mcp(s: IHTTPSession,shell:Boolean): Response {
         if (s.method != Method.POST) return fail(Status.METHOD_NOT_ALLOWED, "post_required")
         val size = s.headers["content-length"]?.toIntOrNull() ?: return fail(Status.LENGTH_REQUIRED, "length_required")
         if (size !in 1..32768 || "transfer-encoding" in s.headers)
@@ -75,6 +78,8 @@ class LocalToolServer(private val token: String, private val read: (String) -> J
         fun invalid(code: Int, message: String) = response(Status.OK, reply.put("error",
             JSONObject().put("code", code).put("message", message)))
         val params = request.optJSONObject("params") ?: JSONObject()
+        if (shell && (request.optString("method")!="tools/call" || !WorkspaceSpec.supports(params.optString("name"))))
+            return fail(Status.FORBIDDEN,"workspace_only")
         when (request.optString("method")) {
             "initialize" -> discovery = "MCP initialized • Waiting for tools/list"
 
@@ -83,7 +88,7 @@ class LocalToolServer(private val token: String, private val read: (String) -> J
             "initialize" -> JSONObject().put("protocolVersion", params.optString("protocolVersion").takeIf {
                 it in listOf("2025-03-26", "2025-06-18", "2025-11-25")
             } ?: "2025-03-26").put("capabilities", JSONObject().put("tools", JSONObject()))
-                .put("serverInfo", JSONObject().put("name", "android-device").put("version", "0.8.4"))
+                .put("serverInfo", JSONObject().put("name", "android-device").put("version", "0.9.0"))
             "ping" -> JSONObject()
             "tools/list" -> {
                 val list = JSONArray()
@@ -141,6 +146,7 @@ class LocalToolServer(private val token: String, private val read: (String) -> J
                     }
                     list.put(JSONObject().put("name",name).put("inputSchema",schema).put("description",desc))
                 }
+                WorkspaceSpec.append(list)
                 discovery="MCP • ${list.length()} tools listed"
                 JSONObject().put("tools", list)
             }
@@ -150,8 +156,10 @@ class LocalToolServer(private val token: String, private val read: (String) -> J
                 // Some ACP clients forward their display-only summary along with arguments.
                 if(args.opt("toolSummary") is String)args.remove("toolSummary")
                 val tool=tools[name]
-                if(tool==null && name !in actions)return invalid(-32602,"Unknown tool")
-                if(name=="search_youtube"){
+                if(tool==null && name !in actions && !WorkspaceSpec.supports(name))return invalid(-32602,"Unknown tool")
+                if(WorkspaceSpec.supports(name)){
+                    if(!WorkspaceSpec.valid(name,args))return invalid(-32602,"Invalid workspace arguments")
+                }else if(name=="search_youtube"){
                     val q=args.opt("query") as? String
                     if(args.length()!=1 || q.isNullOrBlank() || q.length>250 || q.any{it.isISOControl()})return invalid(-32602,"Expected a YouTube search query")
                 }else if(name=="draft_event"){
@@ -165,6 +173,7 @@ class LocalToolServer(private val token: String, private val read: (String) -> J
                 }else if(args.length()!=0)return invalid(-32602,"No arguments expected")
                 val data=try{
                     when {
+                        WorkspaceSpec.supports(name) -> workspace?.call(name,args) ?: JSONObject().put("error","Open Agy to connect files and GitHub.")
                         name=="read_screen" -> liveRead?.invoke() ?: get("screen")
                         tool!=null -> get(tool.first)
                         else -> action?.invoke(name,args)?:JSONObject().put("error","unavailable")

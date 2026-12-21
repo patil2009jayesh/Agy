@@ -9,24 +9,71 @@ import javax.net.ssl.HttpsURLConnection;
 import org.json.*;
 
 final class GitHubAccess {
-    private static final int LIMIT=24000;
+    private static final int LIMIT=512000;
     private static final String ORIGIN="https://api.github.com";
     interface Transport{String get(String path,String token) throws Exception;}
     private final Transport wire;
     GitHubAccess(){this(GitHubAccess::request);}
     GitHubAccess(Transport t){wire=t;}
     static boolean validLogin(String n){return n!=null&&n.matches("[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?");}
-    static boolean validToken(String s){return s!=null&&s.matches("github_pat_[A-Za-z0-9_]{20,240}");}
+    static boolean validToken(String s){return s!=null&&s.matches("(?:github_pat_[A-Za-z0-9_]{20,240}|ghp_[A-Za-z0-9]{36})");}
     static String redact(String s){
         return s.replaceAll("(?i)(github_pat_[A-Za-z0-9_]{12,}|gh[pousr]_[A-Za-z0-9_]{12,})","[GitHub token removed]");
     }
-    static final class UserError extends Exception {
+    static class UserError extends Exception {
         UserError(String msg){super(msg);}
     }
+    static final class Missing extends UserError{
+        Missing(){super("Repository or path not found. Check the owner, path and token’s selected repositories.");}
+    }
+    static String repository(String value){
+        return value.trim().replaceFirst("(?i)^https://github[.]com/","")
+            .replaceFirst("(?i)^git@github[.]com:","").replaceFirst("/+$","").replaceFirst("[.]git$","");
+    }
+    static String describe(Exception e){
+        if(e instanceof UserError)return e.getMessage();
+        if(e instanceof java.net.SocketTimeoutException)return "GitHub timed out. Check the connection and retry.";
+        if(e instanceof javax.net.ssl.SSLException)return "Could not verify GitHub TLS. Check phone date and network.";
+        if(e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException)
+            return "Cannot reach api.github.com. Check internet, DNS or VPN.";
+        if(e instanceof java.security.GeneralSecurityException || e instanceof IllegalStateException)
+            return "Cannot open the saved account. Verify the token again in GitHub.";
+        if(e instanceof org.json.JSONException)return "Unexpected GitHub response. Try another repository or path.";
+        return "GitHub request failed. Check connectivity and token access.";
+    }
+    String[] repositories(String token,int page)throws Exception{
+        if(!validToken(token)||page<1||page>1000)throw new UserError("Check account or page number.");
+        JSONArray list=new JSONArray(wire.get("/user/repos?sort=updated&per_page=50&page="+page,token));
+        String[] repos=new String[list.length()];
+        for(int i=0;i<repos.length;i++)repos[i]=list.getJSONObject(i).getString("full_name");
+        return repos;
+    }
+    String summary(String repo,String token)throws Exception{
+        pathFor(repo,"");
+        JSONObject info=new JSONObject(wire.get("/repos/"+repo,token));
+        if(!repo.equalsIgnoreCase(info.optString("full_name")))throw new UserError("Repository moved. Select it again.");
+        return info.getString("full_name")+"  ·  "+info.optString("default_branch","HEAD")+
+            (info.optBoolean("private")?"  ·  private":"  ·  public");
+    }
+    String activity(String repo,String kind,String token)throws Exception{
+        pathFor(repo,"");
+        if(!kind.matches("commits|issues|pulls"))throw new UserError("Unknown repository view.");
+        JSONArray data=new JSONArray(wire.get("/repos/"+repo+"/"+kind+"?per_page=20",token));
+        StringBuilder out=new StringBuilder();
+        for(int i=0;i<data.length();i++){
+            JSONObject row=data.getJSONObject(i);
+            if(kind.equals("issues")&&row.has("pull_request"))continue;
+            String line=kind.equals("commits")?row.optString("sha").substring(0,Math.min(7,row.optString("sha").length()))+"  "+
+                row.getJSONObject("commit").getString("message").split("\n",2)[0]:
+                "#"+row.optInt("number")+"  "+row.optString("title");
+            out.append(line.substring(0,Math.min(line.length(),300))).append('\n');
+        }
+        return out.length()==0?"No matching items in the latest 20 results.":clean(out.toString());
+    }
     String verify(String login,String token) throws Exception{
-        if(!validLogin(login)||!validToken(token))throw new UserError("Use a GitHub username and a fine-grained personal access token.");
+        if((!login.isEmpty()&&!validLogin(login))||!validToken(token))throw new UserError("Use a valid GitHub personal access token.");
         String actual=new JSONObject(wire.get("/user",token)).optString("login","");
-        if(!login.equalsIgnoreCase(actual))throw new UserError("That token belongs to a different GitHub username.");
+        if(!validLogin(actual.toLowerCase(java.util.Locale.ROOT))||(!login.isEmpty()&&!login.equalsIgnoreCase(actual)))throw new UserError("That token belongs to a different GitHub username.");
         return actual;
     }
     static String pathFor(String repository,String file) throws Exception {
@@ -50,7 +97,7 @@ final class GitHubAccess {
         Object answer=new JSONTokener(raw).nextValue();
         if(answer instanceof JSONArray){
             JSONArray list=(JSONArray)answer;StringBuilder body=new StringBuilder();
-            int limit=Math.min(list.length(),120);
+            int limit=Math.min(list.length(),1000);
             for(int i=0;i<limit;i++){
                 JSONObject file=list.optJSONObject(i);
                 if(file==null)continue;
@@ -66,7 +113,7 @@ final class GitHubAccess {
     static String decode(JSONObject obj)throws Exception{
         int size=obj.optInt("size",-1);
         if(!"file".equals(obj.optString("type"))||!"base64".equals(obj.optString("encoding"))||size<0||size>LIMIT)
-            throw new UserError("Choose a UTF-8 text file under 24 KB.");
+            throw new UserError("Choose a UTF-8 text file up to 500 KiB.");
         try{
             byte[] bytes=Base64.getDecoder().decode(obj.getString("content").replace("\n","").replace("\r",""));
             if(bytes.length!=size||bytes.length>LIMIT)throw new UserError("This file can’t be previewed.");
@@ -82,16 +129,17 @@ final class GitHubAccess {
         return redact(s.replaceAll("[\\p{Cntrl}&&[^\\n\\r\\t]]|[\\u202A-\\u202E\\u2066-\\u2069]",""));
     }
     private static String request(String path,String token) throws Exception{
-        return exchange(path,token,"GET",null,196608);
+        return exchange(path,token,"GET",null,2*1024*1024);
     }
 
     static String exchange(String path,String token,String method,JSONObject payload,int limit) throws Exception{
         URL url=new URL(ORIGIN+path);
         if(!"https".equals(url.getProtocol())||!"api.github.com".equals(url.getHost())||url.getPort()!=-1||url.getUserInfo()!=null
-            ||(!"/user".equals(path)&&!path.startsWith("/repos/")))throw new UserError("Invalid GitHub request.");
+            ||(!"/user".equals(path)&&!path.startsWith("/user/repos?")&&!path.startsWith("/repos/")))throw new UserError("Invalid GitHub request.");
         HttpsURLConnection conn=(HttpsURLConnection)url.openConnection(Proxy.NO_PROXY);
         conn.setInstanceFollowRedirects(false);conn.setUseCaches(false);
         conn.setConnectTimeout(12000);conn.setReadTimeout(12000);
+        conn.setRequestProperty("User-Agent","Agy-Mobile-Android/0.9");
         conn.setRequestProperty("Accept","application/vnd.github+json");
         conn.setRequestProperty("X-GitHub-Api-Version","2022-11-28");
         conn.setRequestProperty("Authorization","Bearer "+token);
@@ -106,8 +154,11 @@ final class GitHubAccess {
             }
             int status=conn.getResponseCode();
             if(status==401)throw new UserError("GitHub rejected the token. It may have expired.");
+            if((status==403||status==429)&&"0".equals(conn.getHeaderField("X-RateLimit-Remaining")))
+                throw new UserError("GitHub rate limit reached. Wait for the limit to reset.");
             if(status==403||status==429)throw new UserError("GitHub refused access. Check token permissions, org approval, or rate limits.");
-            if(status==404)throw new UserError("Repository or path not found, or this account doesn’t have access.");
+            if(status==404)throw new Missing();
+            if(status==301||status==302)throw new UserError("Repository moved. Enter the current owner/repo.");
             if(status==409||status==422)throw new UserError("Branch or file changed. Refresh the preview before retrying.");
             if(status!=200&&status!=201)throw new UserError("GitHub returned HTTP "+status+". Redirects are not followed.");
             try(InputStream in=conn.getInputStream();ByteArrayOutputStream bytes=new ByteArrayOutputStream()){

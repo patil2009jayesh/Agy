@@ -11,6 +11,9 @@ import java.util.Base64
 
 class ToolBridgeService : Service() {
     companion object {
+        @JvmStatic val workspaceKey = java.util.UUID.randomUUID().toString()
+        @Volatile private var workspace: WorkspaceHandler? = null
+        @JvmStatic fun bindWorkspace(value:WorkspaceHandler) { workspace=value }
         @Volatile private var secret: String? = null
         @Volatile private var active: LocalToolServer? = null
         @JvmStatic fun discovery() = active?.discovery ?: "MCP • Bridge stopped"
@@ -57,6 +60,11 @@ class ToolBridgeService : Service() {
                 "screen" -> AntigravityAccessibilityService.read()
                 else -> error("Unknown device tool")
             }
+        }
+        local.workspaceKey=workspaceKey
+        local.workspace=WorkspaceHandler { name,args ->
+            if (!running()) JSONObject().put("error","bridge_stopped")
+            else workspace?.call(name,args) ?: JSONObject().put("error","Open Agy to connect files and GitHub.")
         }
         local.liveRead={AntigravityAccessibilityService.liveRead()}
         local.action={name,args->

@@ -1,22 +1,24 @@
-# Antigravity Mobile 0.8.4
+# Antigravity Mobile 0.9.0
 
 Independent ARM64 Android client for the official Antigravity CLI 1.6.1.
 
 ## ARM64 packages
 
-**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-0.8.4-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-0.8.4-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
+**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-0.9.0-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-0.9.0-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
 
-These 0.8.4 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
+These 0.9.0 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
 
 **Android 10 and newer** require a packaged build for the local agent. Do not update with the Android 9 APKs above. See the ARM64 instructions below to build with an authorized local engine.
 
 Update the same variant you installed previously. For 0.4.0 use Preview alongside the original installation because the signing certificate changed.
 
+See [GitHub and project folders](#github-and-project-folders) for the 0.9.0 GitHub connection, Shell commands, and Android Downloads support.
+
 ## Set up access
 
 On first launch after updating, **Set up access** shows which optional Android permissions are already active. Enable the ones you want, then tap **Done**. Reopen the checklist from **Setup → Local agent**. Android keeps grants until revoked or reset. Screen sharing can expose private text to the model. Use it only for windows you intend to share.
 
-**Review in chat** replaces Quiet mode. Pending ACP requests wait for **Review** in Agent, the floating panel or the Live bar. Open the request to inspect it and allow once or deny. Turn the switch off to show ACP reviews immediately. Android permissions and agent approvals are separate. Android grants never automatically approve arbitrary agent requests. UI actions still have a separate local check. Use Cancel to end a waiting turn. **Connect device tools** and **Review in chat** are saved between launches.
+**Review in chat** replaces Quiet mode. Pending ACP requests wait for **Review** in Agent, the floating panel or the Live bar. Open the request to inspect it and allow once or deny. A **Remember read** option appears only for a read if the engine offers a named, unambiguous saved approval. Its scope and lifetime depend on the engine. Turn the switch off to show ACP reviews immediately. Android permissions and agent approvals are separate. Android grants never automatically approve arbitrary agent requests. UI actions still have a separate local check. Use Cancel to end a waiting turn. **Connect device tools** and **Review in chat** are saved between launches.
 
 With an agent connected, type `battery`, `Wi-Fi`, `network`, `audio`, `display` or `time` in Chat. These direct queries run on the phone without calling the model, even if device tools are disconnected. Wi-Fi omits the network name when unavailable. WhatsApp drafts, YouTube search and explicit screen attachments remain available. Once or Live attaches the initial snapshot when you share it.
 
@@ -26,7 +28,7 @@ Try `latest videos @handle` with the real handle, or use a public channel ID beg
 
 A follow-up like `go to his channel and list all latest videos` uses the last explicit channel handle or ID in this session. A search for a name alone does not identify a channel. Without a handle, Agy asks for one. Text chat has no automatic view of the app behind the bubble.
 
-## Direct search in 0.8.4
+## Direct search in 0.9.0
 
 Type a command in the bubble or Agent tab with the agent connected. Matching commands run locally by default. They do not need a screen snapshot or an ACP tool approval. The bubble collapses so you can see the target app. Other requests may still go to the model.
 
@@ -44,14 +46,14 @@ For names, grant optional **Setup → Device tools → WhatsApp contact search �
 
 The agent can also request **search_youtube** with a query. It opens results in YouTube or a browser and does not select or play a video. A repeated identical app launch or YouTube search review stops the current turn. Identical screen reads, clicks, text entries and swipes have a limit of three ACP reviews for each action in a turn. Live sharing and UI review rules still apply.
 
-## Shortcuts in 0.8.4
+## Shortcuts in 0.9.0
 
 - **Setup → Phone details** shows local battery temperature, network validation, ringer mode, media volume, power saver, display, RAM and storage. The compact readings refresh when you return to Setup. A plus beside battery means connected to power or full. A question mark beside a network means Android has not verified internet access.
 - **Setup → Open app** searches launcher entries by name or package, including when the agent is offline. This picker keeps the list on the phone.
 - **Agent → +** opens shortcuts for apps, phone details, the bubble, diagnostics and draft prompts. The microphone opens the system recognizer to dictate into the composer. Speech may reach the recognizer provider. Review the text before sending.
 - **Files → Ask Agy** adds the selection or, with no selection, the file text to the draft. Choose a smaller selection if it exceeds the composer limit. Check for private content before you tap Send.
 - **Agent → + → Draft a calendar event** prepares a prompt. Add the title, date, time and duration, then send. The agent can check the phone time and open an event in the calendar app. Check the calendar and tap Save yourself. No calendar read or write permission is needed.
-- Start a fresh agent session with the bridge running after updating. Check for **17 tools listed**. On the phone, test “Use get_network and get_audio to report my connection and ringer mode” and check the result against **Phone details**.
+- Start a fresh agent session with the bridge running after updating. Check for **27 tools listed**. On the phone, test “Use get_network and get_audio to report my connection and ringer mode” and check the result against **Phone details**.
 
 ## Floating assistant
 
@@ -100,7 +102,7 @@ For a smoke test, start the bridge and agent and ask for get_device_info. Open G
 
 The PTY relay is bundled for ARM64. It forwards keystrokes, window-size changes, and terminal output to a local xterm.js view. A working Android System WebView is required. The renderer has no web browsing or direct command-launch interface. The terminal uses only tools actually available to this app on Android.
 
-## Build 0.8.4 for ARM64
+## Build 0.9.0 for ARM64
 
 For a personal build with an authorized copy of the official Android ARM64 executable, follow the SDK and signing instructions below and run
 
@@ -112,7 +114,7 @@ Select the packaged APK matching your installed app. Updating in place requires 
 
 ## Android 17 ARM64
 
-For 0.8.4 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
+For 0.9.0 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
 
 ## Run on the phone
 
@@ -142,19 +144,42 @@ The MCP-only draft_event tool takes title, start and end. Both times must includ
 
 The default ACP session launches the bundled ARM64 stdio adapter from the APK native library directory. The helper forwards newline-delimited MCP requests to the Kotlin server at 127.0.0.1:8765. It uses a per-bridge credential in its own process environment. No token is passed in the command line. Keep terminal logs and app-private state private.
 
-Enable **Connect device tools** before starting to connect the bridge automatically. Setup shows the handshake stage. “17 tools listed” records an authenticated tools/list request. Confirm model access separately with a real get_battery call. If initialization stalls, stop the agent, select **Use HTTP**, then restart the agent to try direct Streamable HTTP. Both transports use the same screen approval flow.
+Enable **Connect device tools** before starting to connect the bridge automatically. Setup shows the handshake stage. “27 tools listed” records an authenticated tools/list request. Confirm model access separately with a real get_battery call. If initialization stalls, stop the agent, select **Use HTTP**, then restart the agent to try direct Streamable HTTP. Both transports use the same screen approval flow.
 
 The agent uses the private bin directory for a bash command-name symlink to Android /system/bin/sh. Only basic shell syntax is supported. The app checks read/write access with a disposable workspace file and runs a fixed shell probe before starting the agent. The agent's sandbox can impose additional restrictions.
 
 The accessibility service requests window content only. Screen output is bounded to 300 visited nodes and depth 32, with individual text fields capped at 512 characters. UI chat responses are split into continuation cards. The visible history keeps the most recent 60 rows.
 
-## GitHub
+## GitHub and project folders
 
-Use a short-lived, repository-scoped fine-grained PAT. Select **Contents read-only** for preview and import. The app verifies identity and stores credentials using Android Keystore AES-GCM. Removing a profile does not revoke the PAT on GitHub. A compromised same-UID runtime is outside the protection of the vault.
+1. In **GitHub → Add GitHub account**, paste a personal access token. Leave the username blank for automatic detection. Both fine-grained and classic PATs work. Prefer a short-lived, repository-scoped fine-grained token with Contents read access. Add Issues or Pull requests read access for those views. Only branch publishing requires Contents write access.
+2. Tap **Browse repos** or paste an owner/repo, HTTPS repository URL or GitHub SSH clone address. Tap **Connect repo**. This checks access and shares that repository with the agent and terminal until disconnected. Switching accounts restores the selection saved for that account. Replacing the token clears that selection.
+3. In **Files → Link folder**, select a writable project subfolder such as **Download/agy/project** in Android's folder picker. The app saves the Android document-tree grant. If the system blocks the Downloads root, navigate into the subfolder. **Unlink** releases the grant. This is separate from the app-private shell workspace. A document tree is not mounted as a normal shell path.
+4. Leave **Connect device tools** on and start a new Agent or Shell session. In Agent, ask “Use github_read to summarize README.md in the connected repository” or “Use project_list and create GTA/assets with project_mkdir”. Agent and Shell can read the linked repository and read and edit files in the selected folder. Only link content you are comfortable sharing with the model. Removing access does not erase copies already imported or sent.
 
-**Import workspace snapshot** copies default branch files to a fresh workspace folder, without Git history, symlinks or submodules. Limits are 400 tree entries, 2.5 MB per file and 12 MB overall. Large imports can exhaust API rate limits. Files in the workspace are accessible to the agent.
+**Quick commands** in Agent or bubble chat run locally, including `gh auth status`, `gh repo view`, `gh ls`, `gh cat README.md`, `gh issue list`, `gh pr list`, `gh log`, `project ls`, `project mkdir GTA` and `project cat GTA/notes.txt`. For longer text and subsequent pages use Shell or MCP. An explicit folder request such as “in downloads in agy in project create new folder named GTA” can use the linked subfolder. A different target requires selecting it first.
 
-**Edit file on a new branch** loads one existing UTF-8 file up to 24 KB from GitHub. Review the edited file and commit message before publishing with **Contents read and write** permission. GitHub creates a new mobile branch and commits to it. The app does not update the default branch or expose the PAT or publishing controls as MCP tools. This editor operates separately from imported files.
+### Terminal and ACP
+
+Agy includes a small GitHub API client and a document-tree client. The `gh` command supports the subset below. There is no package installation step, native Git history or general GitHub CLI compatibility. Shell uses the app's selected account, repo and folder. Reopen the terminal after enabling tools. If the bridge has stopped, start it from Setup. The interactive CLI can use the same commands where its sandbox permits. The Agent tab registers the MCP tools directly.
+
+| Shell | Agent MCP | Result |
+| --- | --- | --- |
+| `gh auth status`, `gh repo list` | `github_status` | Verify the saved token and show the single linked repo and snapshot job |
+| `gh repo view` | `github_repo` | Visibility and default branch |
+| `gh ls [path]`, `gh cat path` | `github_read` | Directory or UTF-8 file |
+| `gh log`, `gh issue list`, `gh pr list` | `github_activity` | Recent commits, issues or pull requests |
+| `gh repo clone` | `github_import` | Start a source snapshot into a fresh workspace directory |
+| `gh stage path < file` | `github_stage` | In-memory full-file draft for **GitHub → Review draft** |
+| `project ls [path]`, `project cat path` | `project_list`, `project_read` | List or read within the linked folder |
+| `project mkdir GTA/assets` | `project_mkdir` | Create intermediate folders as needed |
+| `project write GTA/file.txt < file.txt` | `project_write` | Create a UTF-8 file. Supply the revision from a read after the path to replace an existing file |
+
+Use paths relative to the linked root. Reads return up to 16,000 characters per page with a next_offset for further reads. In Shell, append that offset after the path, using `.` for the root. Shell prints revisions and offsets on stderr. Text reads are limited to 500 KiB. Terminal writes and drafts accept up to 20,000 bytes, subject to a 32 KiB encoded request limit. Project edits verify the revision, save up to 20 recent content backups in private app storage, and read back the result. Document providers may fail or change names. Writes are not atomic across providers. Keep independent backups.
+
+**Import workspace snapshot** copies default branch files without Git history. The limit is 400 selected files and 12 MB total. The app skips APKs, AABs, signing stores, symlinks, submodules and files over 2.5 MB. Large imports can exhaust GitHub API limits. **Create or edit file on a branch** accepts a single file up to 500 KiB. Review the contents and message before committing. Publishing creates a new branch. The default branch is unchanged. Drafts and job progress only live in the current app process.
+
+The token stays in an Android Keystore-backed AES-GCM vault. It is never supplied as a model prompt or terminal variable. The shell gets a process-lifetime workspace key that can call only the ten workspace tools on the authenticated loopback bridge. Commands launched in this shell can also use those links. The vault cannot isolate a compromised same-UID runtime. Removing a profile does not revoke its PAT on GitHub.
 
 ## Build
 

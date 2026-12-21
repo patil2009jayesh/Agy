@@ -32,6 +32,12 @@ public final class MainActivity extends Activity {
     private final Pattern locations=Pattern.compile("https://[^\\s<>\"']+");
     private NativeEngine engine;
     private GitHubVault vault;
+    private WorkLinks links;
+    private TextView folderState,repoState;
+    private Button disconnect,chooseRepo,connectRepo,reviewDraft,unlinkFolder;
+    private String displayAccount=null;
+    private String pendingFolder="",pendingParent="";
+    private boolean pendingChat;
     private final GitHubAccess github=new GitHubAccess();
     private LinearLayout accountPanel, accountRows;
     private TextView githubStatus, githubPreview;
@@ -102,11 +108,13 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         vault=new GitHubVault(this);
+        links=WorkLinks.get(getApplicationContext(),vault);
+        ToolBridgeService.bindWorkspace(links);
         try{engine=new NativeEngine(getFilesDir(),new File(getApplicationInfo().nativeLibraryDir,"libagy.so"));}
         catch(IOException ignored){}
         phone=new PhonePanel(this,work);contactDraft=new ContactDraft(this,work);
         createUi();
-        if(state==null&&!getSharedPreferences("agent_ui",MODE_PRIVATE).getBoolean("setup84",false))
+        if(state==null&&!getSharedPreferences("agent_ui",MODE_PRIVATE).getBoolean("setup90",false))
             ui.post(()->{if(!destroyed&&!isFinishing())accessSetup();});
         if(engine==null)status.setText("Could not prepare app storage.");
         updateButtons();
@@ -259,10 +267,19 @@ public final class MainActivity extends Activity {
                 options[i].setEnabled(!enabled[i]);options[i].setText(names[i]+(enabled[i]?"  ✓":""));
             }
         };
+        gap(box,10);
+        box.addView(label("Projects and GitHub",15,ACCENT,true));gap(box,6);
+        box.addView(button(links.folder().isEmpty()?"Link project folder":"Folder • "+links.folder(),false,()->{
+            dialog.dismiss();choose("Files");if(links.folder().isEmpty())pickFolder("");
+        }));
+        gap(box,6);
+        box.addView(button(links.repo(vault.active()).isEmpty()?"Connect GitHub":"GitHub • "+links.repo(vault.active()),false,()->{
+            dialog.dismiss();choose("GitHub");
+        }));
         refreshAccess.run();
         dialog.setOnDismissListener(dlg->{
             refreshAccess=null;
-            getSharedPreferences("agent_ui",MODE_PRIVATE).edit().putBoolean("setup84",true).apply();
+            getSharedPreferences("agent_ui",MODE_PRIVATE).edit().putBoolean("setup90",true).apply();
         });
         dialog.show();
     }
@@ -354,7 +371,7 @@ public final class MainActivity extends Activity {
         LinearLayout setup=column();pad(setup,14,6);scroll.addView(setup);dashboard(setup);
 
         LinearLayout h=section(setup,"Local agent");
-        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 0.8.4",12,ACCENT,true));gap(h,8);
+        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 0.9.0",12,ACCENT,true));gap(h,8);
         if(engine==null || !engine.bundled() || !supported()){h.addView(label(engineHelp(),13,DIM,false));gap(h,10);}
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,6);
         go=button("Start agent",true,this::startAgent);
@@ -440,11 +457,17 @@ public final class MainActivity extends Activity {
         updateButtons();
     }
     private void choose(String name){
-        view=name;
+        boolean changed=!view.equals(name);view=name;
         View selected="Files".equals(name)?filesPanel:"Setup".equals(name)?home:"Agent".equals(name)?chat:"GitHub".equals(name)?accountPanel:console;
         for(int i=0;i<content.getChildCount();i++){
             View panel=content.getChildAt(i);panel.setVisibility(panel==selected?View.VISIBLE:View.GONE);
         }
+        if(changed){
+            selected.animate().cancel();
+            selected.setTranslationY(d(6));selected.setAlpha(.72f);
+            selected.animate().translationY(0).alpha(1).setDuration(150).start();
+        }
+        if(selected==filesPanel)refreshFolder();
         if(selected==console)displayLogs("login".equals(mode)||showLogs);
         tabs.removeAllViews();
         for(String t:new String[]{"Agent","Terminal","Files","GitHub","Setup"}){
@@ -521,6 +544,11 @@ public final class MainActivity extends Activity {
         debugPanel=new DebugPanel(info);
         advanced.addView(button("Check display",false,debugPanel::check));
         filesPanel=column();pad(filesPanel,14,12);
+        LinearLayout project=section(filesPanel,"Project folder");
+        folderState=label("",13,DIM,false);project.addView(folderState);gap(project,7);
+        LinearLayout picks=row();unlinkFolder=button("Unlink",false,()->linkFolder(null));
+        equal(picks,button("Link folder",true,()->pickFolder("")),button("New folder",false,this::newFolder),unlinkFolder);
+        project.addView(picks);refreshFolder();
         filesPanel.addView(label("Text editor",20,INK,true));gap(filesPanel,5);
         filesPanel.addView(label("UTF-8 • Open a file or start typing. Save creates a new copy.",12,DIM,false));gap(filesPanel,10);
         editor=field("Write here…",false);editor.setTypeface(Typeface.MONOSPACE);
@@ -550,6 +578,15 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==100){
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null&&(data.getFlags()&WorkLinks.GRANTS)==WorkLinks.GRANTS)
+                linkFolder(data.getData());
+            else{
+                if(!pendingFolder.isEmpty())add("AGENT","No folder created. Select a writable project folder in Files.");
+                pendingFolder="";refreshFolder();status.setText("Folder unchanged. Choose a writable folder.");
+            }
+            return;
+        }
         if(request==96){
             java.util.ArrayList<String> phrases=result==RESULT_OK&&data!=null?
                 data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS):null;
@@ -598,24 +635,139 @@ public final class MainActivity extends Activity {
             });
         }
     }
+    private void refreshFolder(){
+        boolean saved=!links.tree().isEmpty();
+        unlinkFolder.setVisibility(saved?View.VISIBLE:View.GONE);
+        folderState.setText(saved?links.folderPath()+"  •  Agent and Shell can read and edit this folder. Try project ls.":
+            "Link a subfolder such as Download/agy/project. Agent and Shell can read and edit it. Content may go to your model.");
+    }
+    private void pickFolder(String create){
+        pickFolder(create,"",false);
+    }
+    private void pickFolder(String create,String parent,boolean chatReply){
+        pendingFolder=create;pendingParent=parent;pendingChat=chatReply;
+        try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(WorkLinks.GRANTS|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION),100);}
+        catch(RuntimeException e){pendingFolder="";status.setText("No Android folder picker available.");}
+    }
+    private void linkFolder(Uri uri){
+        String queued=pendingFolder,parent=pendingParent;boolean chatReply=pendingChat;
+        pendingFolder="";pendingParent="";pendingChat=false;
+        work.execute(()->{
+            try{
+                links.select(uri);
+                ui.post(()->{
+                    if(destroyed)return;
+                    refreshFolder();status.setText(uri==null?"Folder unlinked":"Linked • "+links.folder());
+                    if(!queued.isEmpty()&&uri!=null){
+                        String relative=ProjectFiles.relative(links.folderPath(),parent,queued);
+                        if(relative==null)add("AGENT","Selected "+links.folderPath()+". To create the folder here, type project mkdir "+queued+".");
+                        else runLinkCommand("project_mkdir",relative,chatReply);
+                    }
+                });
+            }catch(Exception e){ui.post(()->{if(!destroyed)status.setText("Could not save access. Select a writable subfolder.");});}
+        });
+    }
+    private void newFolder(){
+        EditText path=field("Relative path, e.g. GTA/assets",true);
+        new AlertDialog.Builder(this).setTitle("New folder in "+(links.folder().isEmpty()?"project":links.folder())).setView(path)
+            .setNegativeButton("Cancel",null).setPositiveButton("Create",(dialog,w)->{
+                String name=path.getText().toString().trim();
+                if(name.isEmpty())return;
+                if(links.tree().isEmpty())pickFolder(name);
+                else runLinkCommand("project_mkdir",name,false);
+            }).show();
+    }
+    private void runLinkCommand(String name,String query,boolean chatReply){
+        work.execute(()->{
+            JSONObject args=new JSONObject();
+            try{if(!query.isEmpty())args.put("github_activity".equals(name)?"kind":"path",query);}
+            catch(JSONException e){return;}
+            JSONObject data=links.call(name,args);
+            String answer=data.optString("error",data.optString("text",""));
+            ui.post(()->{
+                if(destroyed)return;
+                if(chatReply)add("AGENT",answer);
+                else{status.setText(answer);Toast.makeText(this,answer,Toast.LENGTH_LONG).show();}
+            });
+        });
+    }
+    private void pickRepo(int page){
+        String account=vault.active();
+        if(account.isEmpty()||githubBusy)return;
+        githubBusy=true;refreshGitHub();githubStatus.setText("Loading repositories…");
+        work.execute(()->{
+            try{
+                String[] names=github.repositories(vault.get(account),page);
+                ui.post(()->{
+                    if(destroyed)return;
+                    githubBusy=false;refreshGitHub();
+                    githubStatus.setText(names.length==0?"No more repositories. Check repository access on your token.":"Select a repository or paste its URL.");
+                    if(names.length==0)return;
+                    AlertDialog.Builder chooser=new AlertDialog.Builder(this).setTitle("@"+account+"  •  Page "+page)
+                        .setItems(names,(d,i)->{clearGitHub();githubRepo.setText(names[i]);githubPath.setText("");});
+                    if(names.length==50)chooser.setPositiveButton("Next",(d,w)->pickRepo(page+1));
+                    if(page>1)chooser.setNegativeButton("Previous",(d,w)->pickRepo(page-1));
+                    chooser.show();
+                });
+            }catch(Exception e){ui.post(()->{if(!destroyed){githubBusy=false;githubStatus.setText(GitHubAccess.describe(e));refreshGitHub();}});}
+        });
+    }
+    private void connectRepo(){
+        String account=vault.active(),repo=GitHubAccess.repository(githubRepo.getText().toString());
+        repoAction(repo,git->{
+            String token=vault.get(account);
+            String summary=github.summary(repo,token);
+            // Metadata alone is available even when a fine-grained PAT lacks Contents.
+            try{github.read(repo,"",token);}catch(GitHubAccess.Missing e){
+                throw new GitHubAccess.UserError("Cannot read files. Check Contents read access and that the repository has a commit.");
+            }
+            return ()->{
+                links.connect(account,repo);clearGitHub();githubRepo.setText(repo);
+                githubStatus.setText(summary+" • Connected. Try gh repo view.");refreshGitHub();
+            };
+        });
+    }
+    private void reviewDraft(){
+        WorkLinks.Draft draft=links.draft();
+        if(draft==null){githubStatus.setText("No draft. Ask the agent to use github_stage.");return;}
+        new AlertDialog.Builder(this).setTitle("Review "+draft.repo+"/"+draft.path)
+            .setMessage("This draft replaces the entire file on a new branch.\n\n"+draft.content)
+            .setNegativeButton("Discard",(d,w)->{links.discard(draft);refreshGitHub();})
+            .setNeutralButton("Later",null).setPositiveButton("Edit draft",(d,w)->{
+                if(draft!=links.draft())return;
+                githubRepo.setText(draft.repo);githubPath.setText(draft.path);editRemote(draft);
+            }).show();
+    }
     private void createGitHub(){
         accountPanel=column();
         ScrollView scroll=new ScrollView(this);
         LinearLayout panel=column();pad(panel,15,11);scroll.addView(panel);accountPanel.addView(scroll,new LinearLayout.LayoutParams(-1,-1));
         panel.addView(label("GitHub accounts",23,INK,true));gap(panel,7);
-        panel.addView(label("Select an account, read a repo, and choose what to share with the agent. Your token stays out of the prompt.",13,DIM,false));gap(panel,12);
+        panel.addView(label("Verify a token once. Connect a repository to let Agent and Shell read its contents, import files and prepare drafts. Content may go to your model.",13,DIM,false));gap(panel,12);
         githubAdd=button("+ Add GitHub account",true,this::addGitHub);panel.addView(githubAdd);gap(panel,9);
         accountRows=column();panel.addView(accountRows);gap(panel,13);
         panel.addView(label("REPOSITORY",11,ACCENT,true));gap(panel,8);
-        githubRepo=field("owner/repository",true);panel.addView(githubRepo);gap(panel,7);
+        githubRepo=field("owner/repository or GitHub URL",true);panel.addView(githubRepo);gap(panel,7);
+        LinearLayout actions=row();
+        chooseRepo=button("Browse repos",false,()->pickRepo(1));
+        connectRepo=button("Connect repo",true,this::connectRepo);
+        equal(actions,chooseRepo,connectRepo);panel.addView(actions);gap(panel,9);
+        repoState=label("",13,ACCENT,true);panel.addView(repoState);gap(panel,6);
+        LinearLayout linked=row();
+        disconnect=button("Disconnect",false,()->{links.connect(vault.active(),"");clearGitHub();githubStatus.setText("Repository disconnected.");refreshGitHub();});
+        reviewDraft=button("Review draft",false,this::reviewDraft);
+        equal(linked,reviewDraft,disconnect);panel.addView(linked);gap(panel,9);
+        githubStatus=label("Add an account to get started.",13,DIM,false);panel.addView(githubStatus);gap(panel,12);
+        panel.addView(label("FILES & BRANCHES",11,ACCENT,true));gap(panel,7);
         githubPath=field("File or folder path (blank = root)",true);panel.addView(githubPath);gap(panel,8);
         githubRead=button("Preview from GitHub",false,this::readGitHub);panel.addView(githubRead);gap(panel,8);
-        githubStatus=label("Add an account to get started.",12,DIM,false);panel.addView(githubStatus);gap(panel,8);
+
         githubPreview=label("",12,INK,false);githubPreview.setTypeface(Typeface.MONOSPACE);
         githubPreview.setTextIsSelectable(true);githubPreview.setBackground(fill(CARD,STROKE,10));pad(githubPreview,10,9);
         githubStage=button("Review in Agent composer",true,this::stageGitHub);panel.addView(githubStage);gap(panel,9);panel.addView(githubPreview);gap(panel,13);
         githubImport=button("Import workspace snapshot",false,this::importSnapshot);panel.addView(githubImport);gap(panel,8);
-        githubEdit=button("Edit file on a new branch",false,this::editRemote);panel.addView(githubEdit);gap(panel,8);
+        githubEdit=button("Create or edit file on a branch",false,()->editRemote(null));panel.addView(githubEdit);gap(panel,8);
         panel.addView(label("Publishing requires Contents write access. The agent cannot push changes.",12,DIM,false));
     }
     private interface RepoAction { Runnable run(GitHubWorkspace git)throws Exception; }
@@ -627,7 +779,7 @@ public final class MainActivity extends Activity {
             Runnable finish;
             try{finish=action.run(GitHubWorkspace.connect(repo,vault.get(account)));}
             catch(Exception e){
-                String message=e instanceof GitHubAccess.UserError?e.getMessage():"Could not complete the GitHub request.";
+                String message=GitHubAccess.describe(e);
                 finish=()->githubStatus.setText(message);
             }
             final Runnable result=finish;
@@ -638,16 +790,16 @@ public final class MainActivity extends Activity {
         });
     }
     private void importSnapshot(){
-        String repo=githubRepo.getText().toString().trim();
+        String repo=GitHubAccess.repository(githubRepo.getText().toString());
         new AlertDialog.Builder(this).setTitle("Import "+repo+"?")
             .setMessage("Copy the default branch into a new folder in the agent workspace. The agent can read these files. Git history is excluded.")
             .setNegativeButton("Cancel",null).setPositiveButton("Import",(d,v)->repoAction(repo,git->{
                 String folder=git.checkout(java.nio.file.Paths.get(engine.workspace()));
-                return ()->githubStatus.setText("Imported into workspace/"+folder);
+                return ()->githubStatus.setText("Imported into workspace/"+folder+" • skipped "+git.skipped+" files");
             })).show();
     }
-    private void editRemote(){
-        String repo=githubRepo.getText().toString().trim(),path=githubPath.getText().toString().trim();
+    private void editRemote(WorkLinks.Draft draft){
+        String repo=GitHubAccess.repository(githubRepo.getText().toString()),path=githubPath.getText().toString().trim();
         String account=vault.active();
         repoAction(repo,git->{
             GitHubWorkspace.Edit original=git.load(repo,path);
@@ -655,7 +807,7 @@ public final class MainActivity extends Activity {
                 githubStatus.setText("Loaded "+path);
                 LinearLayout box=column();pad(box,18,8);
                 EditText editor=field("File contents",false),message=field("Commit message",true);
-                editor.setTypeface(Typeface.MONOSPACE);editor.setText(original.text);editor.setMaxLines(10);
+                editor.setTypeface(Typeface.MONOSPACE);editor.setText(draft==null?original.text:draft.content);editor.setMaxLines(10);
                 box.addView(editor);gap(box,8);box.addView(message);
                 new AlertDialog.Builder(this).setTitle("Edit "+path).setView(box)
                     .setNegativeButton("Cancel",null).setPositiveButton("Review",(dialog,v)->{
@@ -665,6 +817,7 @@ public final class MainActivity extends Activity {
                             .setNegativeButton("Cancel",null).setPositiveButton("Commit and push",(d,w)->{
                                 if(account.equals(vault.active()))repoAction(repo,target->{
                                     String branch=target.publish(original,updated,summary);
+                                    if(draft!=null)links.discard(draft);
                                     return ()->githubStatus.setText("Committed to "+repo+" • "+branch);
                                 });
                             }).show();
@@ -675,6 +828,19 @@ public final class MainActivity extends Activity {
     private void refreshGitHub(){
         if(accountRows==null)return;
         String selected=vault.active();
+        String linked=links.repo(selected);
+        if(!selected.equals(displayAccount)){
+            displayAccount=selected;
+            githubRepo.setText(linked);githubPath.setText("");clearGitHub();
+            if(!selected.isEmpty()&&!githubBusy)githubStatus.setText("Active account • @"+selected);
+        }
+        githubRepo.setEnabled(!githubBusy);githubPath.setEnabled(!githubBusy);
+        chooseRepo.setEnabled(!githubBusy&&!selected.isEmpty());connectRepo.setEnabled(chooseRepo.isEnabled());
+        repoState.setText(linked.isEmpty()?"Agent and Shell disconnected":"Connected  •  "+linked);
+        for(Button b:new Button[]{disconnect,reviewDraft}){
+            b.setVisibility(linked.isEmpty()?View.GONE:View.VISIBLE);b.setEnabled(!githubBusy);
+        }
+        reviewDraft.setText(links.draft()==null?"Review draft":"Review draft  •  1");
         accountRows.removeAllViews();
         for(String name:vault.accounts()){
             LinearLayout r=row();
@@ -688,7 +854,7 @@ public final class MainActivity extends Activity {
                 .setMessage("Removes the saved token from this phone, not from GitHub.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Remove",(x,y)->{
                     if(githubBusy)return;
-                    if(vault.remove(name)){clearGitHub();githubStatus.setText("Account removed from this phone.");}
+                    if(vault.remove(name)){links.connect(name,"");clearGitHub();githubStatus.setText("Account removed from this phone.");}
                     else githubStatus.setText("Could not remove account.");
                     refreshGitHub();
                 }).show());
@@ -704,8 +870,8 @@ public final class MainActivity extends Activity {
     private void addGitHub(){
         if(githubBusy)return;
         LinearLayout fields=column();pad(fields,18,8);
-        EditText user=field("GitHub username",true);user.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);fields.addView(user);gap(fields,7);
-        EditText secret=field("Fine-grained personal access token",true);
+        EditText user=field("Username (optional)",true);user.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);fields.addView(user);gap(fields,7);
+        EditText secret=field("GitHub personal access token",true);
         secret.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
         secret.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         secret.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
@@ -719,17 +885,18 @@ public final class MainActivity extends Activity {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String loginName=user.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
             String token=secret.getText().toString().trim();
-            if(!GitHubAccess.validLogin(loginName)){user.setError("Enter your GitHub username.");return;}
-            if(!GitHubAccess.validToken(token)){secret.setError("Paste a fine-grained GitHub token.");return;}
+            if(!loginName.isEmpty()&&!GitHubAccess.validLogin(loginName)){user.setError("Enter your GitHub username.");return;}
+            if(!GitHubAccess.validToken(token)){secret.setError("Paste a github_pat_ or ghp_ token.");return;}
             dialog.dismiss();clearGitHub();githubBusy=true;githubStatus.setText("Verifying account directly with GitHub…");refreshGitHub();
             work.execute(()->{
                 String result;
                 try{
-                    github.verify(loginName,token);
-                    if(!vault.put(loginName,token))throw new IOException("Vault write failed");
-                    result="Saved and selected @"+loginName+".";
+                    String actual=github.verify(loginName,token).toLowerCase(java.util.Locale.ROOT);
+                    if(!vault.put(actual,token))throw new GitHubAccess.UserError("Could not save token to Android Keystore.");
+                    links.connect(actual,"");
+                    result="Verified @"+actual+". Choose Browse repos or paste a URL.";
                 }catch(GitHubAccess.UserError e){result=e.getMessage();}
-                catch(Exception e){result="Could not verify or save the account. Check internet access and try again.";}
+                catch(Exception e){result=GitHubAccess.describe(e);}
                 final String notice=result;
                 ui.post(()->{if(!destroyed){githubBusy=false;githubStatus.setText(notice);refreshGitHub();}});
             });
@@ -738,7 +905,7 @@ public final class MainActivity extends Activity {
     private void clearGitHub(){stagedGitHub="";stagedFor="";githubPreview.setText("");}
     private void readGitHub(){
         String name=vault.active();if(name.isEmpty()||githubBusy)return;
-        String repo=GitHubAccess.redact(githubRepo.getText().toString().trim());
+        String repo=GitHubAccess.redact(GitHubAccess.repository(githubRepo.getText().toString()));
         String path=GitHubAccess.redact(githubPath.getText().toString().trim());
         clearGitHub();githubBusy=true;githubStatus.setText("Reading from GitHub as @"+name+"…");refreshGitHub();
         work.execute(()->{
@@ -750,7 +917,7 @@ public final class MainActivity extends Activity {
                 if(data.isEmpty())data="(empty file)";
                 message="Preview from @"+name+" · "+repo;
             }catch(GitHubAccess.UserError e){message=e.getMessage();}
-            catch(Exception e){message="Could not read from GitHub. If the vault was reset, remove and add the account again.";}
+            catch(Exception e){message=GitHubAccess.describe(e);}
             final String result=data, notice=message;
             ui.post(()->{
                 if(destroyed)return;
@@ -767,6 +934,9 @@ public final class MainActivity extends Activity {
     }
     private void stageGitHub(){
         if(stagedGitHub.isEmpty()||!stagedFor.equals(vault.active()))return;
+        if(stagedGitHub.length()+ask.length()+2>64000){
+            githubStatus.setText("Too large for one prompt. Connect this repo and ask the agent to read the file in pages.");return;
+        }
         new AlertDialog.Builder(this).setTitle("Add this repository content to the prompt?")
             .setMessage("Only the previewed text goes into the composer. Review it before tapping Send; private repo content is sent to your Antigravity session when you send the prompt. Your saved token is not included.")
             .setNegativeButton("Cancel",null).setPositiveButton("Add to composer",(dlg,which)->{
@@ -884,7 +1054,7 @@ public final class MainActivity extends Activity {
             try{
                 String checks=signIn?"":engine.checkWorkspace();
                 if(destroyed||generation!=ticket)return;
-                p=engine.open(signIn);
+                p=engine.open(signIn,withTools);
                 if(destroyed||generation!=ticket){p.destroy();return;}
                 child=p;
                 if(destroyed||generation!=ticket){p.destroy();if(child==p)child=null;return;}
@@ -940,6 +1110,11 @@ public final class MainActivity extends Activity {
     private void openTerminal(boolean agent){
         if(engine==null||installing||"login".equals(mode))return;
         if(agent&&(!supported()||!engine.installed()))return;
+        boolean tools=connectTools.isChecked();
+        if(tools&&!ToolBridgeService.running()){
+            try{startForegroundService(new Intent(this,ToolBridgeService.class));}
+            catch(RuntimeException e){note("Start Device tools in Setup for gh and project commands.\n");}
+        }
         Slot slot=agent?terminal:shell;
         selectedSlot.waiting=false;selectedSlot=slot;
         displayLogs(false);
@@ -953,7 +1128,7 @@ public final class MainActivity extends Activity {
         work.execute(()->{
             Process p=null;
             try{
-                p=engine.interactive(relay,agent,slot.screen.columns(),slot.screen.lines());
+                p=engine.interactive(relay,agent,slot.screen.columns(),slot.screen.lines(),tools);
                 final Process active=p;
                 if(destroyed||ticket!=slot.ticket)return;
                 ui.post(()->{
@@ -1038,6 +1213,21 @@ public final class MainActivity extends Activity {
         AcpClient a=acp;if(a==null||busy)return;
         QuickCommand command=text.equals(shown)?QuickCommand.parse(text):null;
         if(command!=null){
+            if(command.getKind().startsWith("github_")||command.getKind().startsWith("project_")){
+                add("YOU",shown);
+                if("project_mkdir".equals(command.getKind())){
+                    String parent=command.getBody(),path=command.getQuery();
+                    String relative=ProjectFiles.relative(links.folderPath(),parent,path);
+                    if(relative==null){
+                        String target=parent.isEmpty()?"a project subfolder":parent;
+                        add("AGENT","Link "+target+" in Files once. Agent and Shell can read and edit the folder. Contents may go to your model.");
+                        if(hasWindowFocus())pickFolder(path,parent,true);
+                        return;
+                    }
+                    runLinkCommand(command.getKind(),relative,true);return;
+                }
+                runLinkCommand(command.getKind(),command.getQuery(),true);return;
+            }
             if("uploads".equals(command.getKind())){
                 add("YOU",shown);
                 if(!command.getQuery().isEmpty())lastChannel=command.getQuery();
@@ -1132,12 +1322,17 @@ public final class MainActivity extends Activity {
                 if(!id.isEmpty())toolCalls.put(id,line);
                 trimRows();
             }
-            String title=plain(u.optString("title",""),180);
+            String title=plain(GitHubAccess.redact(u.optString("title","")),500);
             if(title.isEmpty())title=line.getTag()==null?"Device tool":line.getTag().toString();
             line.setTag(title);
             String state=u.optString("status","pending");
             line.setTextColor("completed".equals(state)?ACCENT:"failed".equals(state)?0xffffaa94:DIM);
-            line.setText(title+"   ·   "+state.replace('_',' '));
+            String summary=title.replaceFirst("^Run mcp_android_device_","").replace('\n',' ');
+            if(summary.length()>55)summary=summary.substring(0,52)+"…";
+            line.setText(summary+"   ·   "+state.replace('_',' '));
+            final String detail=title;
+            line.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Tool • "+state.replace('_',' '))
+                .setMessage(detail).setPositiveButton("Close",null).show());
             followChat();
         }else if(kind.equals("plan")){
             JSONArray a=u.optJSONArray("entries");StringBuilder b=new StringBuilder();
@@ -1189,14 +1384,17 @@ public final class MainActivity extends Activity {
         }
         String raw=tool==null?"":tool.optString("rawInput","");
         // If there is nothing inspectable, don't allow the action from this client.
-        boolean safePreview=!raw.isEmpty()&&raw.length()<=3000&&!"null".equals(raw);
+        JSONObject remember=PromptSettings.rememberRead(tool,options);
+        boolean safePreview=!raw.isEmpty()&&raw.length()<=32768&&!"null".equals(raw);
         showPending=()->{
             if(destroyed||activeReview!=item||item.answered)return;
             AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Review the agent’s request")
                 .setMessage((tool==null?"Tool action":plain(tool.optString("title","Tool action"),200))+"\n\n"+
-                            (safePreview?plain(raw,3000):"The engine did not provide a complete preview."))
+                            (safePreview?plain(GitHubAccess.redact(raw),32768):"The engine did not provide a complete preview."))
                 .setNegativeButton("Deny",(dlg,v)->answer(item,deny));
             if(safePreview&&allow!=null&&!allow.isEmpty())b.setPositiveButton("Allow once",(dlg,v)->answer(item,allow));
+            if(safePreview&&remember!=null)b.setNeutralButton("Remember read",(dlg,v)->answer(item,remember.optString("optionId")))
+                .setTitle("Review read request • "+plain(remember.optString("name"),160));
             permissionDialog=b.create();
             permissionDialog.setOnDismissListener(d->{answer(item,null);activeReview=null;permissionDialog=null;if(bubble!=null)bubble.state(busy,false);ui.post(this::review);});
             if(bubble!=null && !hasWindowFocus() && android.provider.Settings.canDrawOverlays(this)){
@@ -1206,6 +1404,8 @@ public final class MainActivity extends Activity {
                     permissionDialog.show();
                     Button allowButton=permissionDialog.getButton(AlertDialog.BUTTON_POSITIVE);
                     if(allowButton!=null)allowButton.setFilterTouchesWhenObscured(true);
+                    Button rememberButton=permissionDialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+                    if(rememberButton!=null)rememberButton.setFilterTouchesWhenObscured(true);
                     return;
                 }catch(WindowManager.BadTokenException | SecurityException denied){
                     permissionDialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION);

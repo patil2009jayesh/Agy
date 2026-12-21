@@ -10,6 +10,9 @@ public final class TestGitHubAccess {
     public static void main(String[] args) throws Exception {
         GitHubAccess api=new GitHubAccess((p,t)->{
             check(t.equals(FAKE),"broker fixture header");
+            if(p.equals("/user/repos?sort=updated&per_page=50&page=2"))return "[{\"full_name\":\"jaytest/example\"}]";
+            if(p.equals("/repos/jaytest/example"))return "{\"full_name\":\"jaytest/example\",\"default_branch\":\"main\"}";
+            if(p.equals("/repos/jaytest/example/issues?per_page=20"))return "[{\"number\":3,\"title\":\"test\"}]";
             if(p.equals("/user"))return "{\"login\":\"JayTest\"}";
             if(p.equals("/repos/jaytest/example/contents"))return "[{\"name\":\"docs\",\"type\":\"dir\"}]";
             if(p.equals("/repos/jaytest/example/contents/a%20b.txt"))return file("hello "+FAKE+"\n");
@@ -17,6 +20,13 @@ public final class TestGitHubAccess {
             throw new AssertionError("Unexpected request");
         });
         check(api.verify("jaytest",FAKE).equals("JayTest"),"account verification");
+        check(api.verify("",FAKE).equals("JayTest"),"automatic username");
+        check(GitHubAccess.validToken("ghp_"+"z".repeat(36)),"classic token");
+        check(GitHubAccess.repository("https://github.com/jaytest/example.git/").equals("jaytest/example"),"URL normalization");
+        check(api.repositories(FAKE,2)[0].equals("jaytest/example"),"repo pagination");
+        check(api.summary("jaytest/example",FAKE).contains("main"),"summary");
+        check(api.activity("jaytest/example","issues",FAKE).contains("#3  test"),"issues");
+        denied(()->api.activity("jaytest/example","../..",FAKE));
         denied(()->api.verify("someone-else",FAKE));
         denied(()->api.verify("jaytest","bad-token"));
         check(api.read("jaytest/example","",FAKE).equals("[dir] docs\n"),"root list");

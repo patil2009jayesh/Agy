@@ -382,7 +382,7 @@ public final class MainActivity extends Activity {
         LinearLayout setup=column();pad(setup,14,6);scroll.addView(setup);dashboard(setup);
 
         LinearLayout h=section(setup,"Local agent");
-        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 1.0.1",12,ACCENT,true));gap(h,8);
+        h.addView(label("Agy "+NativeEngine.VERSION+"   ·   ARM64   ·   Mobile 1.0.2",12,ACCENT,true));gap(h,8);
         if(engine==null || !engine.bundled() || !supported()){h.addView(label(engineHelp(),13,DIM,false));gap(h,10);}
         download=button("Install official engine",true,this::install);h.addView(download);gap(h,6);
         go=button("Start agent",true,this::startAgent);
@@ -733,7 +733,7 @@ public final class MainActivity extends Activity {
         if(studioBusy)return;
         boolean full=WorkLinks.supportsPhone();
         String explanation=full?
-            "Phone mode gives Editor, Agent and Shell read/write access to primary shared storage, including Download, Documents and Pictures. Files you ask the agent to read may go to your model. The Android grant stays valid across modes until revoked in Settings.":
+            "Agent, CLI and Shell start at the phone storage root. Phone mode gives Editor, Agent and Shell read/write access to primary shared storage, including Download, Documents and Pictures. Files you ask the agent to read may go to your model. The Android grant stays valid across modes until revoked in Settings.":
             "Android manages access through its folder picker. Choose a writable folder for direct edits by Editor, Agent and project commands. Files may go to your model.";
         AlertDialog.Builder sheet=new AlertDialog.Builder(this).setTitle("Phone storage").setMessage(explanation)
             .setPositiveButton(full?(links.phoneGranted()?"Use shared storage":"Grant access"):"Link folder",(d,w)->{
@@ -1348,7 +1348,7 @@ public final class MainActivity extends Activity {
                         ui.post(()->{if(!destroyed&&generation==ticket&&!starting){stop("Agent disconnected.");add("AGENT",details);}});
                     }
                 });
-                client.start(engine.workspace(),command,withTools,links.target());
+                client.start(engine.commandRoot().getAbsolutePath(),command,withTools,links.target());
                 final AcpClient next=client;
                 ui.post(()->{
                     if(destroyed||generation!=ticket){active.destroy();if(!destroyed)work.execute(next::close);return;}

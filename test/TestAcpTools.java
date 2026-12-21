@@ -22,12 +22,13 @@ public class TestAcpTools {
             public void disconnected(String detail){}
         })){
             var ready=CompletableFuture.runAsync(()->{
-                try{client.start("/workspace","/lib/libdevicemcp.so",true,StorageTarget.PHONE);}catch(Exception e){throw new CompletionException(e);}
+                try{client.start("/storage/emulated/0","/lib/libdevicemcp.so",true,StorageTarget.PHONE);}catch(Exception e){throw new CompletionException(e);}
             });
             for(int i=0;i<2;i++){
                 var frame=new JSONObject(reader.readLine());
                 var params=frame.getJSONObject("params");
                 if(i==1){
+                    if(!params.getString("cwd").equals("/storage/emulated/0"))throw new AssertionError();
                     if(!frame.getString("method").equals("session/new"))throw new AssertionError();
                     var server=params.getJSONArray("mcpServers").getJSONObject(0);
                     var env=server.getJSONArray("env").getJSONObject(0);
@@ -58,7 +59,8 @@ public class TestAcpTools {
                 var frame=new JSONObject(reader.readLine());
                 var blocks=frame.getJSONObject("params").getJSONArray("prompt");
                 if(blocks.length()!=2-turn||!blocks.getJSONObject(1-turn).getString("text").equals("List linked files")
-                    ||(turn==0&&(!blocks.toString().contains("project_list")||!blocks.toString().contains("project_status")||!blocks.toString().contains("Phone mode")||blocks.toString().contains("Avoid probing")))||blocks.toString().contains("test-only"))
+                    ||(turn==0&&(!blocks.toString().contains("project_list")||!blocks.toString().contains("project_status")||!blocks.toString().contains("Phone mode")||!blocks.toString().contains("run_command")
+                    ||!blocks.toString().contains("rmdir")||blocks.toString().contains("Shell cwd remains private")||blocks.toString().contains("Avoid probing")))||blocks.toString().contains("test-only"))
                     throw new AssertionError("Workspace hint or credential leak");
                 var options=new org.json.JSONArray()
                     .put(new JSONObject().put("kind","allow_always").put("name","Remember read").put("optionId","save"))

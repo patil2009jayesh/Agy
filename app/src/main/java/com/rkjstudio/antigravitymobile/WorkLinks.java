@@ -56,6 +56,7 @@ final class WorkLinks implements WorkspaceHandler {
     String primary(){
         return supportsPhone()?Environment.getExternalStorageDirectory().getAbsolutePath():null;
     }
+    File phoneRoot()throws IOException{return shared().dir.toFile();}
     private DiskProject shared()throws IOException{
         if(!phoneGranted())throw new IOException("Storage access is off. Choose Files → Phone to grant access or Link folder for one folder.");
         if(!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState()))

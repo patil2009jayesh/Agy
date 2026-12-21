@@ -51,6 +51,16 @@ public class TestStorage {
             shared.run("project_write",save.put("content","saved").put("revision",version));
             check(new String(shared.read(path+"/test.txt")).equals("saved"));
             check(Files.exists(privateDir.resolve("backups/"+version+".txt")));
+            // Shell and the editor see the same live tree, even for operations without an MCP tool.
+            Files.createDirectories(phone.resolve("Download/agy/project/gta"));
+            var shell=new ProcessBuilder("/bin/bash","-ec",
+                "cd Download/agy && mv project/gta 'project/old gta' && rmdir 'project/old gta' project && "+
+                "if rmdir projects/gta 2>/dev/null; then exit 1; fi; mv projects/gta/test.txt 'projects/gta/new name.txt'")
+                .directory(disk.dir.toFile()).inheritIO().start();
+            check(shell.waitFor()==0);
+            check(!Files.exists(phone.resolve("Download/agy/project")));
+            check(new String(shared.read(path+"/new name.txt")).equals("saved"));
+            Files.move(phone.resolve(path+"/new name.txt"),phone.resolve(path+"/test.txt"));
             Path copy=Files.createDirectory(root.resolve("copy"));
             var mirror=new ProjectMirror(new DiskProject(copy.toFile(),""),disk,root.resolve("journal/index.json"));
             mirror.open();

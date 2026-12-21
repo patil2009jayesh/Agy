@@ -113,6 +113,13 @@ final class NativeEngine {
 
     File defaultRoot(){return workspace;}
     File currentRoot(){File f=focused;return f==null?workspace:f;}
+    File commandRoot()throws IOException{
+        if(links!=null && links.target()==StorageTarget.PHONE){
+            if(focused())throw new IOException("Storage mode changed. Restart the session.");
+            return links.phoneRoot();
+        }
+        return currentRoot();
+    }
     boolean focused(){return focused!=null;}
     void focus(File dir){focused=dir;}
     String workspace() { return currentRoot().getAbsolutePath(); }
@@ -129,7 +136,7 @@ final class NativeEngine {
     String checkWorkspace(){
         String files="unavailable",shell="unavailable";
         try{
-            Path probe=Files.createTempFile(currentRoot().toPath(),".agy-check-",".tmp");
+            Path probe=Files.createTempFile(commandRoot().toPath(),".agy-check-",".tmp");
             try{
                 Files.write(probe,new byte[]{42});
                 if(Arrays.equals(Files.readAllBytes(probe),new byte[]{42}))files="read/write OK";
@@ -145,7 +152,7 @@ final class NativeEngine {
             else proc.destroy();
         }catch(InterruptedException e){Thread.currentThread().interrupt();}
         catch(IOException|RuntimeException ignored){}
-        return currentRoot().getName()+" • "+files+" • "+shell;
+        return (links==null?currentRoot().getName():links.label())+" • "+files+" • "+shell;
     }
 
     static void alias(Path bin,String command,Path executable)throws IOException{
@@ -167,7 +174,7 @@ final class NativeEngine {
         if(!installed())throw new IOException("Install the Android engine first.");
         assertHash(engine,ENGINE_HASH);
         ProcessBuilder b=new ProcessBuilder(engine.getAbsolutePath(),"acp",login?"--login":"--sandbox");
-        env(b);
+        env(b,login);
         workCommands(b,withTools&&!login);
         b.redirectErrorStream(login);
         return b.start();
@@ -206,15 +213,18 @@ final class NativeEngine {
         return b.start();
     }
 
-    private void env(ProcessBuilder b) throws IOException {
+    private void env(ProcessBuilder b) throws IOException {env(b,false);}
+    private void env(ProcessBuilder b,boolean login) throws IOException {
         File dir=currentRoot();
         if(!dir.isDirectory()||!dir.getCanonicalFile().toPath().startsWith(workspace.getCanonicalFile().toPath())||Files.isSymbolicLink(dir.toPath()))
             throw new IOException("Project folder unavailable. Reopen it from Files.");
         if(links!=null&&focused()&&!links.disk().dir.equals(dir.toPath()))
             throw new IOException("Project changed. Reopen the session.");
+        if(!login)dir=commandRoot();
         b.directory(dir);
         Map<String,String> e=b.environment();
         e.remove("LD_PRELOAD"); e.remove("LD_LIBRARY_PATH"); e.remove("GEMINI_API_KEY");
+        e.put("PWD",dir.getAbsolutePath());
         e.put("HOME",home.getAbsolutePath());e.put("XDG_CONFIG_HOME",new File(home,".config").getAbsolutePath());
         e.put("XDG_CACHE_HOME",new File(home,".cache").getAbsolutePath());
         e.put("TMPDIR",new File(root,"tmp").getAbsolutePath());

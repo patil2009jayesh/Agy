@@ -12,6 +12,10 @@ public final class TestQuickCommand {
         check("in downloads in agy in project create new folder named GTA where wew will build smtg crazy now","project_mkdir","GTA","Download/agy/project");
         check("in documents in demo make a folder called assets","project_mkdir","assets","documents/demo");
         check("gh cat README.md","github_read","README.md","");
+        check("create a folder named gta in Downloads/agy/projects","project_mkdir","gta","Downloads/agy/projects");
+        check("downloads me gta folder bana do","project_mkdir","gta","downloads");
+        check("Make folder GTA inside /sdcard/Download","project_mkdir","GTA","/sdcard/Download");
+        check("project status","project_status","","");
         check("project mkdir GTA/assets","project_mkdir","GTA/assets","");
         check("gh repo view","github_repo","","");
         check("gh pr list","github_activity","pulls","");

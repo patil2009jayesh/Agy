@@ -55,6 +55,7 @@ final class ProjectMirror {
             if(skip(child.name,path))continue;
             if(child.directory){
                 transfer(child,local.create(dst,child.name,true),path+"/");
+                state.put(path+"/","directory");
             }else{
                 byte[] data;
                 try{data=phone.read(child);}
@@ -73,7 +74,10 @@ final class ProjectMirror {
         return plan;
     }
     private void compare(Entry dir,Map<String,String> plan)throws Exception{
-        for(Entry file:local.children(dir)){
+        List<Entry> children=local.children(dir);
+        if(!dir.id.isEmpty()&&children.isEmpty()&&!state.has(dir.id+"/"))
+            plan.put(dir.id+"/","directory");
+        for(Entry file:children){
             if(skip(file.name,file.id))continue;
             if(file.directory){compare(file,plan);continue;}
             byte[] data;
@@ -90,6 +94,15 @@ final class ProjectMirror {
         for(Map.Entry<String,String> pair:selected.entrySet()){
             String path=pair.getKey();
             try{
+                if(path.endsWith("/")&&"directory".equals(pair.getValue())){
+                    String folder=path.substring(0,path.length()-1);
+                    if(!local.list(folder).isEmpty())throw new IOException("Folder changed after review");
+                    for(String part:ProjectFiles.parts(folder))if(excluded(part))throw new IOException("Excluded folder");
+                    new ProjectFiles(phone).run("project_mkdir",new JSONObject().put("path",folder));
+                    state.put(path,"directory");
+                    count++;
+                    continue;
+                }
                 byte[] data=local.read(path);
                 String revision=ProjectFiles.digest(data);
                 if(!revision.equals(pair.getValue()))throw new IOException("Local copy changed after review");

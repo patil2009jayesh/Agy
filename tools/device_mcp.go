@@ -144,7 +144,7 @@ func clean(text string) string {
 func command(client *http.Client, name string, args []string) error {
 	help := "Agy GitHub commands for the connected repo:\n  gh auth status | repo view | repo list | repo clone (source snapshot)\n  gh ls [path] [offset] | cat path [offset] | log | pr list | issue list\n  gh stage path < file  (review draft in GitHub tab)"
 	if name == "project" {
-		help = "Agy linked folder:\n  project ls [path] [offset] | cat path [offset] | mkdir path\n  project write path [revision] < file"
+		help = "Agy storage: project status\n  project ls [path] [offset] | cat path [offset] | mkdir path\n  project write path [revision] < file"
 	}
 	if len(args) == 0 || args[0] == "--help" || args[0] == "help" || args[0] == "-h" {
 		fmt.Println(help)
@@ -154,6 +154,8 @@ func command(client *http.Client, name string, args []string) error {
 	fields := map[string]any{}
 	invalid := fmt.Errorf("Unsupported arguments. %s", help)
 	switch name + " " + strings.Join(args, " ") {
+	case "project status":
+		tool = "project_status"
 	case "gh auth status", "gh repo list":
 		tool = "github_status"
 	case "gh repo view":

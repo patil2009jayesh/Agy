@@ -1,24 +1,48 @@
-# Antigravity Mobile 1.0.0
+# Antigravity Mobile 1.0.1
 
 Independent ARM64 Android client for the official Antigravity CLI 1.6.1.
 
 ## ARM64 packages
 
-**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-1.0.0-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-1.0.0-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
+**Android 9 ARM64 only** · [Agy Preview APK](builds/Agy-1.0.1-Android9-preview.apk?raw=true) · [Standard APK](builds/Agy-1.0.1-Android9.apk?raw=true) · [Checksums](builds/SHA256SUMS)
 
-These 1.0.0 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
+These 1.0.1 APKs exclude the CLI engine. On Android 9 open **Setup → Install official engine** if needed, including after switching from a bundled build. The download is about 83 MB. Keep 500 MB free.
 
 **Android 10 and newer** require a packaged build for the local agent. Do not update with the Android 9 APKs above. See the ARM64 instructions below to build with an authorized local engine.
 
 Update the same variant you installed previously. For 0.4.0 use Preview alongside the original installation because the signing certificate changed.
 
+## Choose storage in Files
+
+The mode shown above the editor is saved across launches. In Agent or Shell, run `project status` to check the current target. With **Connect device tools** enabled, the agent can also call `project_status` before a file operation.
+
+| Option | Where changes go |
+| --- | --- |
+| **Phone → Grant access** on Android 9 | Primary shared storage. Editor, Explorer and project tools can work directly with Download, Documents, Pictures and other accessible folders. |
+| **Link folder** on Android 9 or newer | One Android document tree. Changes apply directly to the selected folder. Choose **Phone → Use live link** to reactivate a saved link. |
+| **Workspace** | The private Agy workspace. This does not erase the saved phone link. |
+| **Projects → Focus here** | A selected private project shared by the agent, editor and terminal. |
+| **Open folder** | Import a private working copy, then use **Sync to phone** to export selected changes. |
+
+For example, on an Oppo K1 running Android 9 select **Files → Phone → Grant access** and allow Android's Storage request. Start a fresh Agent or Shell with tools enabled. Confirm that the first command reports PHONE before using the paths below.
+
+```sh
+project status
+project mkdir Download/agy/projects/gta
+project ls Download/agy/projects
+```
+
+The folder is created on the phone immediately. In Agent chat, “create folder named gta in Downloads/agy/projects” works too. If you linked Download/agy/projects directly, use `project mkdir gta`. Android 10 and newer use the system folder picker. Pick a writable subfolder if Android blocks a storage root.
+
+In Phone mode the shell still starts in a private directory. Use `project` commands for the selected target, or on Android 9 use `cd "$AGY_PHONE_ROOT"` to enter shared storage. The Android 9 Storage grant applies to the app and its processes, including Shell, across modes until revoked in Android app settings. Other apps' private storage remains protected. Only grant access to data you trust the app and agent to handle. File contents can go to the model. The app checks access on each phone operation and reports missing access instead of redirecting writes to a private copy.
+
 ## Mini IDE and folder focus
 
-**Files → Projects** opens the private workspace. Select an existing project, including one cloned from Shell, or tap **+ Folder** to create one. Tap **Focus here** to use that directory for Agent, Agy CLI, Bash, Explorer and the four project tools. Return with **Files → ••• → Return to workspace**. The selection survives app restart. Switching closes running terminals after confirmation and starts a fresh Agent session if an idle agent was connected.
+**Files → Projects** opens the private workspace. Select an existing project, including one cloned from Shell, or tap **+ Folder** to create one. Tap **Focus here** to use that directory for Agent, Agy CLI, Bash, Explorer and the project tools. Return with **Files → Workspace**. The selection survives app restart. Switching closes running terminals after confirmation and starts a fresh Agent session if an idle agent was connected.
 
 **Files → Open folder** opens Android's document picker. Select a project subfolder. Android supplies a document URI, so Agy creates a separate private working copy. **Explorer** browses it. Tap a file to edit, **+ New** to create, **Save** to write locally, or **Ask Agy** to review the selection. Swipe the toolbar for Find, Tab, Undo, Redo and Shell. A save checks whether the file changed since it was opened. Use **••• → Reload saved file** to see changes from the agent.
 
-**Sync to phone** lets you review changed paths, select the files to export and check the result. It skips conflicting revisions and never propagates deletions. New empty directories alone do not sync. Save edits before syncing. Reopening a phone folder imports a fresh copy and replaces the current phone link. It does not merge external changes into an old copy. The app retains private working copies. Select the top-level working copy again in Projects to sync after focusing a subdirectory.
+**Sync to phone** lets you review changed paths, select the files to export and check the result. It skips conflicting revisions and never propagates deletions. New empty folders appear with a trailing slash and can be synced on their own. Save edits before syncing. Reopening a phone folder imports a fresh copy and preserves the separate live link. It does not merge external changes into an old copy. The app retains private working copies. Select the top-level working copy again in Projects to sync after focusing a subdirectory.
 
 Phone imports and exports are bounded to 1,500 entries, 32 MiB total and 500 KiB per file. Generated folders such as node_modules and build, Git metadata, some key files and .env files are excluded. Review the skipped count. Keep your own backups and choose only projects suitable for processing by your model. Clone a Git repo directly in Shell to keep its history.
 
@@ -67,7 +91,7 @@ Try `latest videos @handle` with the real handle, or use a public channel ID beg
 
 A follow-up like `go to his channel and list all latest videos` uses the last explicit channel handle or ID in this session. A search for a name alone does not identify a channel. Without a handle, Agy asks for one. Text chat has no automatic view of the app behind the bubble.
 
-## Direct search in 1.0.0
+## Direct search in 1.0.1
 
 Type a command in the bubble or Agent tab with the agent connected. Matching commands run locally by default. They do not need a screen snapshot or an ACP tool approval. The bubble collapses so you can see the target app. Other requests may still go to the model.
 
@@ -85,14 +109,14 @@ For names, grant optional **Setup → Device tools → WhatsApp contact search �
 
 The agent can also request **search_youtube** with a query. It opens results in YouTube or a browser and does not select or play a video. A repeated identical app launch or YouTube search review stops the current turn. Identical screen reads, clicks, text entries and swipes have a limit of three ACP reviews for each action in a turn. Live sharing and UI review rules still apply.
 
-## Shortcuts in 1.0.0
+## Shortcuts in 1.0.1
 
 - **Setup → Phone details** shows local battery temperature, network validation, ringer mode, media volume, power saver, display, RAM and storage. The compact readings refresh when you return to Setup. A plus beside battery means connected to power or full. A question mark beside a network means Android has not verified internet access.
 - **Setup → Open app** searches launcher entries by name or package, including when the agent is offline. This picker keeps the list on the phone.
 - **Agent → +** opens shortcuts for apps, phone details, the bubble, diagnostics and draft prompts. The microphone opens the system recognizer to dictate into the composer. Speech may reach the recognizer provider. Review the text before sending.
 - **Files → Ask Agy** adds the selection or, with no selection, the file text to the draft. Choose a smaller selection if it exceeds the composer limit. Check for private content before you tap Send.
 - **Agent → + → Draft a calendar event** prepares a prompt. Add the title, date, time and duration, then send. The agent can check the phone time and open an event in the calendar app. Check the calendar and tap Save yourself. No calendar read or write permission is needed.
-- Start a fresh agent session with the bridge running after updating. Check for **27 tools listed**. On the phone, test “Use get_network and get_audio to report my connection and ringer mode” and check the result against **Phone details**.
+- Start a fresh agent session with the bridge running after updating. Check for **28 tools listed**. On the phone, test “Use get_network and get_audio to report my connection and ringer mode” and check the result against **Phone details**.
 
 ## Floating assistant
 
@@ -141,7 +165,7 @@ For a smoke test, start the bridge and agent and ask for get_device_info. Open G
 
 The PTY relay is bundled for ARM64. It forwards keystrokes, window-size changes, and terminal output to a local xterm.js view. A working Android System WebView is required. The renderer has no web browsing or direct command-launch interface. The terminal uses only tools actually available to this app on Android.
 
-## Build 1.0.0 for ARM64
+## Build 1.0.1 for ARM64
 
 For a personal build with an authorized copy of the official Android ARM64 executable, follow the SDK and signing instructions below and run
 
@@ -153,7 +177,7 @@ Select the packaged APK matching your installed app. Updating in place requires 
 
 ## Android 17 ARM64
 
-For 1.0.0 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
+For 1.0.1 on Android 10 and later, use the packaged build for your existing package and signing key. The Android installer extracts the verified engine in the native library directory. Open Setup → Sign in → Start agent. The download button is only available in unbundled Android 9 builds. Allow at least 500 MB of free space. Real Android 17 sign-in and agent launch still require on-device verification.
 
 ## Run on the phone
 
@@ -183,7 +207,7 @@ The MCP-only draft_event tool takes title, start and end. Both times must includ
 
 The default ACP session launches the bundled ARM64 stdio adapter from the APK native library directory. The helper forwards newline-delimited MCP requests to the Kotlin server at 127.0.0.1:8765. It uses a per-bridge credential in its own process environment. No token is passed in the command line. Keep terminal logs and app-private state private.
 
-Enable **Connect device tools** before starting to connect the bridge automatically. Setup shows the handshake stage. “27 tools listed” records an authenticated tools/list request. Confirm model access separately with a real get_battery call. If initialization stalls, stop the agent, select **Use HTTP**, then restart the agent to try direct Streamable HTTP. Both transports use the same screen approval flow.
+Enable **Connect device tools** before starting to connect the bridge automatically. Setup shows the handshake stage. “28 tools listed” records an authenticated tools/list request. Confirm model access separately with a real get_battery call. If initialization stalls, stop the agent, select **Use HTTP**, then restart the agent to try direct Streamable HTTP. Both transports use the same screen approval flow.
 
 Bash is on PATH for the agent and terminal. Android sh provides a fallback if native tool setup fails. The app checks read/write access with a disposable workspace file and runs a fixed shell probe before starting the agent. The agent's sandbox can impose additional restrictions.
 
@@ -193,10 +217,10 @@ The accessibility service requests window content only. Screen output is bounded
 
 1. In **GitHub → Add GitHub account**, paste a personal access token. Leave the username blank for automatic detection. Both fine-grained and classic PATs work. Prefer a short-lived, repository-scoped fine-grained token with Contents read access. Add Issues or Pull requests read access for those views. Only branch publishing requires Contents write access.
 2. Tap **Browse repos** or paste an owner/repo, HTTPS repository URL or GitHub SSH clone address. Tap **Connect repo**. This checks access and shares that repository with the agent and terminal until disconnected. Switching accounts restores the selection saved for that account. Replacing the token clears that selection.
-3. For the earlier live document link, return to the private workspace and choose **Files → ••• → Link live phone folder**. Select a writable project subfolder such as **Download/agy/project** in Android's folder picker. The app saves the Android document-tree grant. If the system blocks the Downloads root, navigate into the subfolder. **Unlink phone folder** releases the grant. A focused project takes precedence over this link. This is separate from the app-private shell workspace. A document tree is not mounted as a normal shell path.
+3. For a live document link choose **Files → Link folder**. Select a writable project subfolder such as **Download/agy/project** in Android's folder picker. The app saves the Android document-tree grant. If the system blocks the Downloads root, navigate into the subfolder. **Unlink phone folder** releases the grant. A focused project takes precedence over this link. This is separate from the app-private shell workspace. A document tree is not mounted as a normal shell path.
 4. Leave **Connect device tools** on and start a new Agent or Shell session. In Agent, ask “Use github_read to summarize README.md in the connected repository” or “Use project_list and create GTA/assets with project_mkdir”. Agent and Shell can read the linked repository and read and edit files in the selected folder. Only link content you are comfortable sharing with the model. Removing access does not erase copies already imported or sent.
 
-**Quick commands** in Agent or bubble chat run locally, including `gh auth status`, `gh repo view`, `gh ls`, `gh cat README.md`, `gh issue list`, `gh pr list`, `gh log`, `project ls`, `project mkdir GTA` and `project cat GTA/notes.txt`. For longer text and subsequent pages use Shell or MCP. An explicit folder request such as “in downloads in agy in project create new folder named GTA” can use the linked subfolder. A different target requires selecting it first.
+**Quick commands** in Agent or bubble chat run locally, including `project status`, `gh auth status`, `gh repo view`, `gh ls`, `gh cat README.md`, `gh issue list`, `gh pr list`, `gh log`, `project ls`, `project mkdir GTA` and `project cat GTA/notes.txt`. For longer text and subsequent pages use Shell or MCP. An explicit folder request such as “in downloads in agy in project create new folder named GTA” can use the linked subfolder. A different target requires selecting it first.
 
 ### Terminal and ACP
 
@@ -210,15 +234,16 @@ The table below covers the older connected commands only. For the GitHub rows us
 | `gh log`, `gh issue list`, `gh pr list` | `github_activity` | Recent commits, issues or pull requests |
 | `gh repo clone` | `github_import` | Start a source snapshot into a fresh workspace directory |
 | `gh stage path < file` | `github_stage` | In-memory full-file draft for **GitHub → Review draft** |
-| `project ls [path]`, `project cat path` | `project_list`, `project_read` | List or read within the linked folder |
+| `project status` | `project_status` | Check the selected mode and root |
+| `project ls [path]`, `project cat path` | `project_list`, `project_read` | List or read within the active storage target |
 | `project mkdir GTA/assets` | `project_mkdir` | Create intermediate folders as needed |
 | `project write GTA/file.txt < file.txt` | `project_write` | Create a UTF-8 file. Supply the revision from a read after the path to replace an existing file |
 
-Use paths relative to the linked root. Reads return up to 16,000 characters per page with a next_offset for further reads. In Shell, append that offset after the path, using `.` for the root. Shell prints revisions and offsets on stderr. Text reads are limited to 500 KiB. Terminal writes and drafts accept up to 20,000 bytes, subject to a 32 KiB encoded request limit. Project edits verify the revision, save up to 20 recent content backups in private app storage, and read back the result. Document providers may fail or change names. Writes are not atomic across providers. Keep independent backups.
+Use paths relative to the active root. Reads return up to 16,000 characters per page with a next_offset for further reads. In Shell, append that offset after the path, using `.` for the root. Shell prints revisions and offsets on stderr. Text reads are limited to 500 KiB. Terminal writes and drafts accept up to 20,000 bytes, subject to a 32 KiB encoded request limit. Project edits verify the revision, save up to 20 recent content backups in private app storage, and read back the result. Document providers may fail or change names. Writes are not atomic across providers. Keep independent backups.
 
 **Import workspace snapshot** copies default branch files without Git history. The limit is 400 selected files and 12 MB total. The app skips APKs, AABs, signing stores, symlinks, submodules and files over 2.5 MB. Large imports can exhaust GitHub API limits. **Create or edit file on a branch** accepts a single file up to 500 KiB. Review the contents and message before committing. Publishing creates a new branch. The default branch is unchanged. Drafts and job progress only live in the current app process.
 
-The GitHub tab token stays in an Android Keystore-backed AES-GCM vault. It is never supplied as a model prompt or terminal variable. The shell gets a process-lifetime workspace key that can call only the ten workspace tools on the authenticated loopback bridge. Commands launched in this shell can also use those links. The vault cannot isolate a compromised same-UID runtime. Removing a profile does not revoke its PAT on GitHub.
+The GitHub tab token stays in an Android Keystore-backed AES-GCM vault. It is never supplied as a model prompt or terminal variable. The shell gets a process-lifetime workspace key that can call only the eleven workspace tools on the authenticated loopback bridge. Commands launched in this shell can also use those links. The vault cannot isolate a compromised same-UID runtime. Removing a profile does not revoke its PAT on GitHub.
 
 ## Build
 

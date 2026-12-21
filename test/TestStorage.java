@@ -1,0 +1,72 @@
+package com.rkjstudio.antigravitymobile;
+
+import java.io.IOException;
+import java.nio.file.*;
+import java.util.*;
+import org.json.JSONObject;
+import static com.rkjstudio.antigravitymobile.StorageTarget.*;
+
+public class TestStorage {
+    static final String ROOT="/storage/emulated/0";
+    static void check(boolean ok){if(!ok)throw new AssertionError();}
+    static void denied(StorageTarget mode,String parent,String path)throws Exception{
+        try{mode.relative(parent,path,"Download/agy/projects",ROOT);throw new AssertionError("Allowed "+path+" in "+mode);}
+        catch(IOException expected){}
+    }
+    public static void main(String[] args)throws Exception{
+        check(restore("","","")==WORKSPACE);
+        check(restore("","","saved-tree")==LINKED);
+        check(restore("","Demo","saved-tree")==PROJECT);
+        check(restore("WORKSPACE","","saved-tree")==WORKSPACE);
+        check(restore("PHONE","","saved-tree")==PHONE);
+        check(restore("LINKED","","saved-tree")==LINKED);
+        check(restore("LINKED","","")==WORKSPACE);
+        for(String src:new String[]{"Download","Downloads","downloads","/sdcard/Download","/storage/emulated/0/Download","/storage/self/primary/Download"})
+            check(PHONE.relative(src,"agy/projects/gta","",ROOT).equals("Download/agy/projects/gta"));
+        check(PHONE.relative("","/sdcard/","",ROOT).isEmpty());
+        check(PHONE.relative("documents","hello.txt","",ROOT).equals("Documents/hello.txt"));
+        check(LINKED.relative("Downloads/agy/projects","gta","Download/agy/projects",ROOT).equals("gta"));
+        check(LINKED.relative("","/sdcard/Download/agy/projects/gta","Download/agy",ROOT).equals("projects/gta"));
+        for(String path:new String[]{"/sdcardx/file","/storage/emulated/1/Download","/data/user/0/secret","../other","/sdcard/../other","Download//gta","content://provider/file"})
+            denied(PHONE,"",path);
+        for(StorageTarget t:new StorageTarget[]{PROJECT,WORKSPACE,LINKED}){
+            denied(t,"","/sdcard/Download/other/file");
+            denied(t,"Downloads/agy/projects-old","gta");
+        }
+        var root=Files.createTempDirectory("shared");
+        try{
+            var phone=Files.createDirectories(root.resolve("phone"));
+            var privateDir=Files.createDirectories(root.resolve("private"));
+            var disk=new DiskProject(phone.toFile(),"",privateDir.resolve("backups").toFile());
+            var shared=new ProjectFiles(disk);
+            var cmd=QuickCommand.parse("create folder named gta in Downloads/agy/projects");
+            String path=PHONE.relative(cmd.getBody(),cmd.getQuery(),"",ROOT);
+            check(shared.run(cmd.getKind(),new JSONObject().put("path",path)).getBoolean("created"));
+            check(!shared.run("project_mkdir",new JSONObject().put("path",path)).getBoolean("created"));
+            check(Files.isDirectory(phone.resolve("Download/agy/projects/gta")));
+            check(shared.list("Download/agy/projects").get(0).id.equals("Download/agy/projects/gta"));
+            check(!Files.exists(privateDir.resolve("Download")));
+            var save=new JSONObject().put("path",path+"/test.txt").put("content","demo");
+            String version=shared.run("project_write",save).getString("revision");
+            shared.run("project_write",save.put("content","saved").put("revision",version));
+            check(new String(shared.read(path+"/test.txt")).equals("saved"));
+            check(Files.exists(privateDir.resolve("backups/"+version+".txt")));
+            Path copy=Files.createDirectory(root.resolve("copy"));
+            var mirror=new ProjectMirror(new DiskProject(copy.toFile(),""),disk,root.resolve("journal/index.json"));
+            mirror.open();
+            check(mirror.changes().isEmpty());
+            Files.createDirectories(copy.resolve("Demo/gta"));
+            var plan=mirror.changes();
+            check(plan.size()==1&&plan.containsKey("Demo/gta/"));
+            check(mirror.publish(plan).startsWith("Saved 1 of 1")&&Files.isDirectory(phone.resolve("Demo/gta")));
+            check(mirror.changes().isEmpty());
+            Files.createDirectory(copy.resolve("Pending"));
+            plan=mirror.changes();
+            Files.writeString(copy.resolve("Pending/surprise.txt"),"changed");
+            check(mirror.publish(plan).startsWith("Saved 0 of 1")&&!Files.exists(phone.resolve("Pending")));
+            System.out.println("PASS: mode migration, primary-storage aliases, path boundaries, GTA creation, private backup and empty-folder sync");
+        }finally{
+            try(var files=Files.walk(root)){files.sorted(Comparator.reverseOrder()).forEach(f->f.toFile().delete());}
+        }
+    }
+}

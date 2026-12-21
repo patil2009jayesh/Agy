@@ -225,6 +225,10 @@ final class NativeEngine {
             catch(IOException ex){toolsReady=false;}
         }
         e.put("AGY_PROJECT_ROOT",dir.getAbsolutePath());
+        if(links!=null){
+            e.put("AGY_STORAGE_MODE",links.target().name());
+            if(links.target()==StorageTarget.PHONE&&links.phoneGranted())e.put("AGY_PHONE_ROOT",links.primary());
+        }
         if(focused())e.put("GIT_CEILING_DIRECTORIES",dir.getParent());
     }
 }

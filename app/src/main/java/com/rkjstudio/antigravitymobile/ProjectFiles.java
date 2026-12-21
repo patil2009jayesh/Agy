@@ -48,6 +48,32 @@ final class ProjectFiles {
         }
         return hit;
     }
+    private Entry find(String path)throws Exception{
+        Entry here=tree.root();
+        for(String name:parts(path)){
+            if(!here.directory)throw new IOException("A path component is a file.");
+            here=child(here,name);
+            if(here==null)throw new IOException("Path missing. Refresh Explorer.");
+        }
+        return here;
+    }
+    List<Entry> list(String path)throws Exception{
+        Entry dir=find(path);
+        if(!dir.directory)throw new IOException("Choose a folder.");
+        List<Entry> result=new ArrayList<>();
+        for(Entry file:tree.children(dir)){
+            // Android provider IDs are opaque and must never become user-controlled paths.
+            try{if(parts(file.name).length!=1)continue;}catch(IOException invalid){continue;}
+            result.add(new Entry(file.name,path.isEmpty()?file.name:path+"/"+file.name,file.directory));
+        }
+        result.sort(Comparator.comparing((Entry e)->!e.directory).thenComparing(e->e.name,String.CASE_INSENSITIVE_ORDER));
+        return result;
+    }
+    byte[] read(String path)throws Exception{
+        Entry file=find(path);
+        if(file.directory)throw new IOException("Choose a file.");
+        return tree.read(file);
+    }
     static String digest(byte[] content)throws Exception{
         return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(content));
     }

@@ -9,7 +9,12 @@ import static com.rkjstudio.antigravitymobile.ProjectFiles.Entry;
 final class DiskProject implements ProjectFiles.Tree {
     final Path dir;
     private final Path base;
+    private final File backups;
     DiskProject(File workspace,String relative)throws IOException{
+        this(workspace,relative,new File(workspace.getParentFile(),"editor-backups"));
+    }
+    DiskProject(File workspace,String relative,File backups)throws IOException{
+        this.backups=backups;
         base=workspace.toPath().toAbsolutePath().normalize();
         dir=resolve(base,relative);
         if(!Files.isDirectory(dir,LinkOption.NOFOLLOW_LINKS))throw new IOException("Project folder no longer exists.");
@@ -74,7 +79,7 @@ final class DiskProject implements ProjectFiles.Tree {
         }finally{Files.deleteIfExists(tmp);}
     }
     public void backup(byte[] data,String revision)throws IOException{
-        ProjectFiles.backup(base.getParent().resolve("editor-backups").toFile(),data,revision);
+        ProjectFiles.backup(backups,data,revision);
     }
     List<Entry> list(String path)throws IOException{return children(item(at(path)));}
     byte[] read(String path)throws IOException{return read(item(at(path)));}

@@ -5,7 +5,9 @@ import android.net.Uri;
 import java.io.IOException;
 import java.io.File;
 import java.nio.file.*;
-import java.nio.file.Paths;
+import android.os.Build;
+import android.os.Environment;
+import android.content.pm.PackageManager;
 import org.json.JSONObject;
 
 /** The UI owns the capabilities. Neither MCP nor the terminal can change their targets. */
@@ -43,6 +45,44 @@ final class WorkLinks implements WorkspaceHandler {
         return d!=null&&d.account.equals(vault.active())&&d.repo.equals(repo(d.account))?d:null;
     }
     synchronized void discard(Draft draft){if(draft==pending)pending=null;}
+    StorageTarget target(){
+        synchronized(files){return StorageTarget.restore(prefs.getString("target",""),focus(),tree());}
+    }
+    static boolean supportsPhone(){return Build.VERSION.SDK_INT==28;}
+    boolean phoneGranted(){
+        return supportsPhone()&&app.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED&&
+            app.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED;
+    }
+    String primary(){
+        return supportsPhone()?Environment.getExternalStorageDirectory().getAbsolutePath():null;
+    }
+    private DiskProject shared()throws IOException{
+        if(!phoneGranted())throw new IOException("Storage access is off. Choose Files → Phone to grant access or Link folder for one folder.");
+        if(!Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState()))
+            throw new IOException("Primary shared storage is not writable right now.");
+        return new DiskProject(Environment.getExternalStorageDirectory(),"",new File(app.getFilesDir(),"phone-backups"));
+    }
+    String label(){
+        switch(target()){
+            case PHONE:return phoneGranted()?"Phone • Shared storage":"Phone • Permission needed";
+            case LINKED:return "Live • "+folder();
+            case PROJECT:return "Project • "+focus();
+            default:return "Workspace";
+        }
+    }
+    void phone()throws IOException{
+        synchronized(files){
+            shared();
+            prefs.edit().putString("target","PHONE").remove("focus").apply();
+        }
+    }
+    void resumeLink()throws Exception{
+        synchronized(files){
+            if(tree().isEmpty())throw new IOException("Choose Link folder first.");
+            new AndroidTree(app,Uri.parse(tree())).root();
+            prefs.edit().putString("target","LINKED").remove("focus").apply();
+        }
+    }
     String folder(){return prefs.getString("folder","");}
     String tree(){return prefs.getString("tree","");}
     String folderPath(){
@@ -69,8 +109,16 @@ final class WorkLinks implements WorkspaceHandler {
                 app.getContentResolver().takePersistableUriPermission(uri,GRANTS);
             }
             String next=uri==null?"":uri.toString();
-            prefs.edit().putString("tree",next).putString("folder",name).apply();
-            if(!next.equals(old))release(old);
+            SharedPreferences.Editor edit=prefs.edit().putString("tree",next).putString("folder",name);
+            if(uri!=null)edit.putString("target","LINKED").remove("focus");
+            else if(target()==StorageTarget.LINKED)edit.putString("target","WORKSPACE");
+            edit.apply();
+            if(!next.equals(old)){
+                boolean mirrored=false;
+                for(java.util.Map.Entry<String,?> e:prefs.getAll().entrySet())
+                    if(e.getKey().startsWith("source.")&&old.equals(e.getValue())){mirrored=true;break;}
+                if(!mirrored||uri==null)release(old);
+            }
         }
     }
     private File workspace(){return new File(app.getFilesDir(),"native-engine/workspace");}
@@ -81,7 +129,7 @@ final class WorkLinks implements WorkspaceHandler {
     void focus(String path)throws IOException{
         synchronized(files){
             new DiskProject(workspace(),path);
-            prefs.edit().putString("focus",path).apply();
+            prefs.edit().putString("focus",path).putString("target",path.isEmpty()?"WORKSPACE":"PROJECT").apply();
         }
     }
     private Path journal(String key){return new File(app.getFilesDir(),"revisions/"+key+".json").toPath();}
@@ -94,27 +142,54 @@ final class WorkLinks implements WorkspaceHandler {
         if(!dir.mkdir())throw new IOException("Could not prepare the working copy.");
         ProjectMirror mirror=new ProjectMirror(new DiskProject(workspace(),id),source,journal(id));
         mirror.open();
-        select(uri);
-        prefs.edit().putString("source."+id,uri.toString()).putString("focus",id).apply();
+        app.getContentResolver().takePersistableUriPermission(uri,GRANTS);
+        synchronized(files){
+            prefs.edit().putString("source."+id,uri.toString()).putString("focus",id).putString("target","PROJECT").apply();
+        }
         return "Opened "+id+" • "+mirror.state.length()+" files • "+mirror.skipped+" skipped";
     }
-    boolean canSync(){
-        String key=focus();
-        return !key.isEmpty()&&!tree().isEmpty()&&tree().equals(prefs.getString("source."+key,""));
-    }
+    private String source(){return prefs.getString("source."+focus(),"");}
+    boolean canSync(){return !focus().isEmpty()&&!source().isEmpty();}
     ProjectMirror mirror()throws Exception{
         if(!canSync()||!Files.exists(journal(focus())))throw new IOException("Open the original phone project to sync it.");
-        return new ProjectMirror(disk(),new AndroidTree(app,Uri.parse(tree())),journal(focus()));
+        return new ProjectMirror(disk(),new AndroidTree(app,Uri.parse(source())),journal(focus()));
+    }
+    private ProjectFiles active()throws IOException{
+        switch(target()){
+            case PHONE:return new ProjectFiles(shared());
+            case LINKED:return new ProjectFiles(new AndroidTree(app,Uri.parse(tree())));
+            default:return new ProjectFiles(disk());
+        }
+    }
+    java.util.List<ProjectFiles.Entry> list(String path)throws Exception{
+        synchronized(files){return active().list(path);}
+    }
+    byte[] read(String path)throws Exception{
+        synchronized(files){return active().read(path);}
     }
     JSONObject edit(String name,JSONObject args)throws Exception{
-        synchronized(files){return new ProjectFiles(disk()).run(name,args);}
+        synchronized(files){return active().run(name,args);}
+    }
+    String relative(String parent,String path)throws IOException{
+        synchronized(files){return target().relative(parent,path,folderPath(),primary());}
     }
     private JSONObject project(String name,JSONObject args)throws Exception{
         synchronized(files){
-            if(!focus().isEmpty())return edit(name,args).put("folder",focus());
-            String selected=tree();
-            if(selected.isEmpty())return error("In Files, link the project folder once. Then use paths relative to that folder.");
-            return new ProjectFiles(new AndroidTree(app,Uri.parse(selected))).run(name,args).put("folder",folder());
+            StorageTarget mode=target();
+            String root=mode==StorageTarget.PHONE?primary():mode==StorageTarget.LINKED?folderPath():
+                mode==StorageTarget.PROJECT?focus():"Workspace";
+            ProjectFiles active=active();
+            if("project_status".equals(name)){
+                if(mode==StorageTarget.LINKED)new AndroidTree(app,Uri.parse(tree())).root();
+                return new JSONObject().put("mode",mode.name()).put("root",root).put("live",mode.live())
+                    .put("text",label()+" • "+root+"\n"+mode.hint());
+            }
+            String path=relative("",args.optString("path",""));
+            args.put("path",path);
+            JSONObject result=active.run(name,args).put("folder",root).put("mode",mode.name());
+            if(name.equals("project_mkdir")||name.equals("project_write"))
+                result.put("text",result.getString("text")+" • "+label());
+            return result;
         }
     }
     private static JSONObject error(String text){try{return new JSONObject().put("error",text);}catch(Exception e){throw new AssertionError(e);}}

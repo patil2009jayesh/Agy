@@ -40,7 +40,7 @@ final class AcpClient implements AutoCloseable {
     JSONObject start(String cwd,String adapter,boolean withTools,StorageTarget target)throws Exception{
         storage=target;
         JSONObject init=call("initialize",obj("protocolVersion",1,"clientCapabilities",obj(),
-            "clientInfo",obj("name","antigravity-mobile","title","Antigravity Mobile","version","1.0.3")))
+            "clientInfo",obj("name","antigravity-mobile","title","Antigravity Mobile","version","1.0.4")))
             .get(30,TimeUnit.SECONDS);
         if (init.optInt("protocolVersion",-1)!=1)
             throw new IOException("Antigravity returned an unsupported ACP protocol version.");
@@ -105,6 +105,7 @@ final class AcpClient implements AutoCloseable {
             storage.hint()+(!deviceTools?"":" Use github_status, github_read, github_activity, github_import, github_stage for the linked GitHub repo. "+
             (storage==StorageTarget.PHONE?"Optional project_status and project_list use the same root. ":
              "For project tools check project_status and use project_list, project_read, project_mkdir or project_write relative to its root. ")+
+            "Use project_grep for text, project_stat for details, and project_patch or project_append with the current revision for small edits. "+
             "Use project_find for names, project_copy and project_rename for sibling names and project_rmdir for requested empty directories on disk. "+
             "Git, gh, Bash, rg, curl, jq and make are available on PATH. "+
             "If GitHub is unlinked explain GitHub > Connect repo. Never request secrets. "+

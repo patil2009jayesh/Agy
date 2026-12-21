@@ -94,17 +94,41 @@ final class ProjectFiles {
         if(end<text.length()&&Character.isLowSurrogate(text.charAt(end)))end--;
         return new JSONObject().put("text",text.substring(offset,end)).put("next_offset",end==text.length()?JSONObject.NULL:end);
     }
-    private JSONObject search(String path,String needle)throws Exception{
-        String query=needle.trim().toLowerCase(Locale.ROOT);
+    private static int grep(byte[] bytes,String path,String query,List<String> hits)throws IOException{
+        String text=GitHubAccess.redact(utf8(bytes));
+        int number=0;
+        try(BufferedReader lines=new BufferedReader(new StringReader(text))){
+            for(String line;(line=lines.readLine())!=null;){
+                number++;
+                int pos=line.toLowerCase(Locale.ROOT).indexOf(query);
+                if(pos<0)continue;
+                int start=Math.max(0,Math.min(line.length(),pos)-60);
+                int end=Math.min(line.length(),start+200);
+                if(start>0&&start<line.length()&&Character.isLowSurrogate(line.charAt(start)))start--;
+                if(end<line.length()&&Character.isLowSurrogate(line.charAt(end)))end--;
+                hits.add(path+":"+number+": "+(start>0?"…":"")+line.substring(start,end)+(end<line.length()?"…":""));
+                if(hits.size()==20)break;
+            }
+        }
+        return bytes.length;
+    }
+
+    private JSONObject search(String path,String needle,boolean contents)throws Exception{
+        String query=(contents?needle:needle.trim()).toLowerCase(Locale.ROOT);
         if(query.isEmpty())throw new IOException("Enter a file or folder name.");
         Entry start=find(path);
+        List<String> hits=new ArrayList<>();
+        int files=0,bytes=0;
+        if(contents&&!start.directory){
+            grep(tree.read(start),path,query,hits);
+            return new JSONObject().put("text",hits.isEmpty()?"No matches.":String.join("\n",hits)).put("truncated",hits.size()==20);
+        }
         if(!start.directory)throw new IOException("Search inside a folder.");
         Deque<Entry> queue=new ArrayDeque<>();
         queue.add(start);
         Set<String> seen=new HashSet<>();
         Map<String,String> paths=new HashMap<>();
         paths.put(start.id,path);
-        List<String> hits=new ArrayList<>();
         int count=0,skipped=0;
         boolean truncated=false;
         scan:while(!queue.isEmpty()){
@@ -120,7 +144,12 @@ final class ProjectFiles {
                 String item=prefix.isEmpty()?e.name:prefix+"/"+e.name;
                 try{if(parts(e.name).length!=1)continue;parts(item);}
                 catch(IOException invalid){skipped++;continue;}
-                if(e.name.toLowerCase(Locale.ROOT).contains(query)){
+                if(contents&&!e.directory){
+                    if(files++>=100||bytes>=4*1024*1024){truncated=true;break scan;}
+                    try{bytes+=grep(tree.read(e),item,query,hits);}
+                    catch(IOException|SecurityException ex){skipped++;continue;}
+                    if(hits.size()>=20){truncated=true;break scan;}
+                }else if(!contents&&e.name.toLowerCase(Locale.ROOT).contains(query)){
                     hits.add((e.directory?"[dir] ":"[file] ")+item);
                     if(hits.size()==30){truncated=true;break scan;}
                 }
@@ -163,9 +192,41 @@ final class ProjectFiles {
     JSONObject run(String op,JSONObject args)throws Exception{
         String path=args.optString("path","");
         String[] parts=parts(path);
-        if(op.equals("project_find"))return search(path,args.getString("query"));
+        if(op.equals("project_find")||op.equals("project_grep"))
+            return search(path,args.getString("query"),op.equals("project_grep"));
         boolean mkdir=op.equals("project_mkdir"),write=op.equals("project_write");
         if(parts.length==0&&!op.equals("project_list"))throw new IOException("Specify a relative path.");
+        if(op.equals("project_stat")){
+            Entry entry=find(path);
+            JSONObject info=new JSONObject().put("path",path).put("directory",entry.directory);
+            if(entry.directory){
+                int count=tree.children(entry).size();
+                return info.put("entries",count).put("text",path+" • "+count+" entries");
+            }
+            byte[] raw=tree.read(entry);
+            info.put("bytes",raw.length).put("revision",digest(raw));
+            String label=path+" • "+raw.length+" bytes";
+            try(BufferedReader lines=new BufferedReader(new StringReader(utf8(raw)))){
+                int n=0;
+                while(lines.readLine()!=null)n++;
+                info.put("lines",n);
+                label+=" • "+n+" lines";
+            }catch(IOException binary){label+=" • binary";}
+            return info.put("text",label);
+        }
+        if(op.equals("project_patch")||op.equals("project_append")){
+            byte[] raw=read(path);
+            if(!digest(raw).equals(args.getString("revision")))throw new IOException("File changed. Read it again.");
+            String before=utf8(raw),content=args.getString("content");
+            if(op.equals("project_patch")){
+                String match=args.getString("match");
+                int index=before.indexOf(match);
+                if(match.isEmpty()||index<0||before.indexOf(match,index+1)>=0)
+                    throw new IOException("Match must occur exactly once. Include surrounding text.");
+                content=before.substring(0,index)+content+before.substring(index+match.length());
+            }else content=before+content;
+            return run("project_write",new JSONObject().put("path",path).put("revision",digest(raw)).put("content",content));
+        }
         if(op.equals("project_rename")||op.equals("project_copy")||op.equals("project_rmdir"))return change(op,path,args);
         byte[] content=write?args.getString("content").getBytes(StandardCharsets.UTF_8):null;
         if(write)utf8(content);

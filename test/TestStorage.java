@@ -51,6 +51,26 @@ public class TestStorage {
             shared.run("project_write",save.put("content","saved").put("revision",version));
             check(new String(shared.read(path+"/test.txt")).equals("saved"));
             check(Files.exists(privateDir.resolve("backups/"+version+".txt")));
+            var target=new JSONObject().put("path",path+"/notes.txt");
+            String initial="demo\r\nTODO 👋\r\ndemo\r\n"+"x".repeat(24000);
+            String rev=shared.run("project_write",target.put("content",initial)).getString("revision");
+            var stat=shared.run("project_stat",target);
+            check(stat.getInt("lines")==4&&stat.getString("revision").equals(rev));
+            check(shared.run("project_stat",new JSONObject().put("path",path)).getInt("entries")==2);
+            check(shared.run("project_grep",new JSONObject().put("path",path).put("query","todo")).getString("text").contains("notes.txt:2: TODO 👋"));
+            target.put("revision",rev).put("content","Done");
+            for(String invalid:List.of("demo","missing","")){
+                try{shared.run("project_patch",target.put("match",invalid));throw new AssertionError();}
+                catch(IOException expected){}
+            }
+            String changed=shared.run("project_patch",target.put("match","TODO")).getString("revision");
+            try{shared.run("project_append",target);throw new AssertionError();}
+            catch(IOException expected){}
+            shared.run("project_append",target.put("revision",changed).put("content","\nEnd"));
+            check(new String(shared.read(path+"/notes.txt")).equals(initial.replace("TODO","Done")+"\nEnd"));
+            Files.writeString(phone.resolve(path+"/notes.txt"),"ghp_12345678901234567890");
+            check(!shared.run("project_grep",target.put("query","ghp_")).getString("text").contains("123456"));
+            Files.delete(phone.resolve(path+"/notes.txt"));
             var query=new JSONObject().put("path","Download").put("query","GTA");
             check(shared.run("project_find",query).getString("text").contains(path));
             var copyArgs=new JSONObject().put("path",path+"/test.txt").put("name","नई file.txt");
